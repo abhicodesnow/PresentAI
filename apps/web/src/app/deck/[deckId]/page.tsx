@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { deckService } from '@/lib/api-client';
-import { Loader2, ArrowLeft, Eye, Play } from 'lucide-react';
+import { Loader2, ArrowLeft, Eye, Play, AlertCircle, RefreshCw } from 'lucide-react';
 
 const safeRender = (data: any, fallback: string): string => {
   if (!data) return fallback;
@@ -39,6 +39,7 @@ export default function PresentationView() {
   const [deck, setDeck] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!deckId) return;
@@ -54,7 +55,7 @@ export default function PresentationView() {
         setError('Could not find this presentation.');
         setLoading(false);
       });
-  }, [deckId]);
+  }, [deckId, reloadKey]);
 
   if (loading) {
     return (
@@ -75,6 +76,44 @@ export default function PresentationView() {
           <ArrowLeft className="w-4 h-4" />
           Return Home
         </Link>
+      </div>
+    );
+  }
+
+  // A deck whose generation is still running, or failed, has no slides to show.
+  if (deck.status === 'generating' || deck.status === 'failed') {
+    const failed = deck.status === 'failed';
+    return (
+      <div className="min-h-full flex flex-col gap-3 items-center justify-center text-center px-6 py-32">
+        {failed ? (
+          <AlertCircle className="w-10 h-10 text-red-500 mb-2" />
+        ) : (
+          <Loader2 className="w-8 h-8 animate-spin text-foreground/40 mb-2" />
+        )}
+        <p className="text-lg font-medium">
+          {failed ? 'This presentation failed to generate.' : 'This presentation is still being generated.'}
+        </p>
+        <p className="text-sm text-foreground/50">
+          {failed ? 'Please try generating it again.' : 'It usually takes under a minute.'}
+        </p>
+        <div className="flex items-center gap-3 mt-4">
+          {!failed && (
+            <button
+              onClick={() => setReloadKey((key) => key + 1)}
+              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-foreground bg-foreground/10 rounded-full hover:bg-foreground/20 transition-colors"
+            >
+              <RefreshCw className="w-4 h-4" />
+              Check again
+            </button>
+          )}
+          <Link
+            href="/"
+            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-foreground bg-foreground/10 rounded-full hover:bg-foreground/20 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Return Home
+          </Link>
+        </div>
       </div>
     );
   }

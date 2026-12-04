@@ -3,18 +3,16 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { decks, generationJobs } from '../db/schema';
-import { runGenerationPipeline } from '../services/generation';
+import {
+  failStaleJobs,
+  runGenerationPipeline,
+  STALE_JOB_AFTER_MS,
+  type GenerationOptions,
+} from '../services/generation';
 import { asyncHandler } from '../http/async-handler';
 import { getUserId, optionalAuth } from '../http/auth';
 import { generateRateLimit } from '../http/rate-limit';
 import { rejectInvalidUuidParam } from '../http/validation';
-
-interface GenerationOptions {
-  slideCount?: number;
-  tone?: string;
-  theme?: string;
-}
-
 
 export const generateRouter: IRouter = Router();
 
@@ -84,7 +82,6 @@ generateRouter.post(
     res.status(202).json({
       deckId: deck.id,
       jobId: job.id,
-      wsUrl: `/ws/generate/${job.id}`,
     });
   }),
 );
@@ -94,11 +91,19 @@ generateRouter.get(
   asyncHandler(async (req, res) => {
     const { jobId } = req.params;
 
-    const [job] = await db
-      .select()
-      .from(generationJobs)
-      .where(eq(generationJobs.id, jobId))
-      .limit(1);
+    const findJob = async () =>
+      (await db.select().from(generationJobs).where(eq(generationJobs.id, jobId)).limit(1))[0];
+
+    let job = await findJob();
+
+    // A job that should have finished long ago lost its process (e.g. a
+    // restart): fail it now so the client stops waiting.
+    const active = job && (job.status === 'pending' || job.status === 'running');
+    const startedAt = job?.startedAt ?? job?.createdAt;
+    if (active && startedAt && Date.now() - startedAt.getTime() > STALE_JOB_AFTER_MS) {
+      await failStaleJobs(jobId);
+      job = await findJob();
+    }
 
     if (!job) {
       res.status(404).json({ error: 'Job not found' });

@@ -9,6 +9,7 @@ import { errorHandler, notFoundHandler } from './http/errors';
 import { apiRateLimit } from './http/rate-limit';
 import { readTrustProxy } from './config';
 import { initAIProvider } from './services/ai/registry';
+import { failStaleJobs } from './services/generation';
 
 dotenv.config();
 
@@ -60,3 +61,15 @@ process.on('unhandledRejection', (reason) => {
 app.listen(PORT, () => {
   console.log(`🚀 Backend server running on http://localhost:${PORT}`);
 });
+
+// Fail generation jobs orphaned by a restart or crash, now and every few
+// minutes, so their decks don't stay "generating" forever.
+const sweepStaleJobs = () =>
+  failStaleJobs()
+    .then((count) => {
+      if (count > 0) console.warn(`⚠️  Marked ${count} interrupted generation job(s) as failed`);
+    })
+    .catch((error) => console.error('Failed to sweep stale generation jobs:', error));
+
+void sweepStaleJobs();
+setInterval(sweepStaleJobs, 5 * 60 * 1000).unref();
