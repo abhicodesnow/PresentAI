@@ -8,8 +8,18 @@ import { generateRouter } from './routes/generate';
 import { errorHandler, notFoundHandler } from './http/errors';
 import { apiRateLimit } from './http/rate-limit';
 import { readTrustProxy } from './config';
+import { initAIProvider } from './services/ai/registry';
 
 dotenv.config();
+
+// Fail fast on a missing/misspelled AI_PROVIDER or a missing API key,
+// instead of serving placeholder decks or failing every generation.
+try {
+  initAIProvider();
+} catch (error) {
+  console.error(`❌ Invalid AI configuration: ${(error as Error).message}`);
+  process.exit(1);
+}
 
 const app = express();
 const PORT = process.env.PORT || 4000;
