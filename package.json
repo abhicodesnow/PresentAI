@@ -1,10 +1,14 @@
 {
   "name": "PresentAI",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "description": "Generate presentation decks from a topic with an LLM. Next.js frontend and Express API in a pnpm workspace.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "pnpm --parallel -r dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "db:push": "pnpm --filter @presentai/backend db:push"
   },
   "keywords": [],
   "author": "",
