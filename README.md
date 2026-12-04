@@ -32,12 +32,12 @@ apps/
     src/routes/                 /api/generate, /api/decks, /api/slides
     src/services/generation.ts  generation jobs
     src/services/ai/            AI providers, prompt, reply parser, slide layouts
-    src/http/                   auth, error handling, rate limits, validation
-    src/db/                     Drizzle schema and connection
+    src/http/                   auth, guest tokens, error handling, rate limits, validation
+    src/db/                     Drizzle schema, connection, deck ownership
   web/                          Next.js app
     src/app/                    pages: home, generate/[jobId], deck/[deckId], preview/[deckId], sign-in, sign-up
-    src/components/             sidebar shell, slide renderer
-    src/lib/                    API client, deck and slide types
+    src/components/             sidebar shell, share dialog, slide renderer
+    src/lib/                    API client, deck and slide types, guest mode, history refresh
   bg-workers/, frontend/        empty placeholders
 packages/
   present-types/                shared Zod schemas (not used by the apps yet)
@@ -52,7 +52,7 @@ docker-compose.yml              PostgreSQL for local development (and Redis, not
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org) 20.9 or newer
+- [Node.js](https://nodejs.org) 22.13 or newer (pnpm 11 requires it)
 - [pnpm](https://pnpm.io/installation) (the repo pins pnpm 11; `corepack enable` installs the right version)
 - [Docker](https://docs.docker.com/get-docker/) for the local database, or a PostgreSQL server of your own
 - A [Clerk](https://clerk.com) application, for sign-in
@@ -236,8 +236,8 @@ pnpm test
 
 Runs the unit tests with Node's built-in test runner (through `tsx`). They need no database or API keys.
 
-- `apps/backend`: parsing and repairing AI replies, retries, and the generation deadline.
-- `apps/web`: reading slide content for each layout, including older and malformed slides.
+- `apps/backend`: parsing and repairing AI replies, retries, the generation deadline, guest tokens, and who owns and can view a deck.
+- `apps/web`: reading slide content for each layout, including older and malformed slides, and the guest's stored token and decks.
 
 To try the whole flow without spending AI credits, run the API with `AI_PROVIDER=mock`.
 
