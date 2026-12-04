@@ -6,11 +6,17 @@ import { decksRouter } from './routes/decks';
 import { slidesRouter } from './routes/slides';
 import { generateRouter } from './routes/generate';
 import { errorHandler, notFoundHandler } from './http/errors';
+import { apiRateLimit } from './http/rate-limit';
+import { readTrustProxy } from './config';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 4000;
+
+// Needed for req.ip to be the real client address behind a hosting proxy,
+// which the rate limiter relies on. See TRUST_PROXY in the README.
+app.set('trust proxy', readTrustProxy());
 
 
 app.use(cors({
@@ -23,7 +29,8 @@ app.use(cors({
 
 app.use(express.json());
 
-app.use('/api/decks', decksRouter); 
+app.use('/api', apiRateLimit);
+app.use('/api/decks', decksRouter);
 app.use('/api/generate', generateRouter);
 app.use('/api/slides', slidesRouter);
 

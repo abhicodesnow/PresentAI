@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios, { isAxiosError } from 'axios';
 
 const defaultApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
@@ -9,6 +9,22 @@ export const api = axios.create({
   },
 });
 
+
+/** User-facing message for a failed "generate deck" request. */
+export function describeGenerationError(error: unknown): string {
+  if (isAxiosError(error) && error.response) {
+    const { status, data } = error.response;
+    const serverMessage = typeof data?.error === 'string' ? data.error : null;
+
+    if (status === 429) {
+      return serverMessage ?? 'You are generating too quickly. Please try again later.';
+    }
+    if (status === 400) {
+      return 'Please describe your topic in 3 to 500 characters.';
+    }
+  }
+  return 'Failed to connect to the AI.';
+}
 
 export const aiService = {
   generateDeck: async (topic: string, slideCount: number = 5, tone: string = 'professional', token?: string | null) => {

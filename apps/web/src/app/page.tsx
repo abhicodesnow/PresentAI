@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { ArrowRight, Sparkles } from 'lucide-react';
-import { aiService } from '../lib/api-client';
+import { aiService, describeGenerationError } from '../lib/api-client';
 import { useAuth, useClerk } from '@clerk/nextjs';
 
 export default function Home() {
@@ -47,7 +47,7 @@ export default function Home() {
     } catch (error) {
       console.error('Generation Failed:', error);
       setIsGenerating(false);
-      alert('Failed to connect to the AI.');
+      alert(describeGenerationError(error));
     }
   };
 

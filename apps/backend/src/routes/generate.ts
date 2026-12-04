@@ -6,6 +6,7 @@ import { decks, generationJobs } from '../db/schema';
 import { runGenerationPipeline } from '../services/generation';
 import { asyncHandler } from '../http/async-handler';
 import { getUserId, optionalAuth } from '../http/auth';
+import { generateRateLimit } from '../http/rate-limit';
 import { rejectInvalidUuidParam } from '../http/validation';
 
 interface GenerationOptions {
@@ -30,6 +31,7 @@ const generateSchema = z.object({
 generateRouter.post(
   '/',
   optionalAuth,
+  generateRateLimit,
   asyncHandler(async (req, res) => {
     const parsed = generateSchema.safeParse(req.body);
 
