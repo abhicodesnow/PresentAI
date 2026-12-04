@@ -2,6 +2,7 @@ import { db } from '../db';
 import { decks, generationJobs, slides } from '../db/schema';
 import { eq } from 'drizzle-orm';
 import { getAIProvider } from './ai/registry';
+import { generateDeck } from './ai/generate-deck';
 
 export async function runGenerationPipeline(
   jobId: string,
@@ -13,13 +14,11 @@ export async function runGenerationPipeline(
 
   try {
 
-    const ai = getAIProvider();
-
-    const deckData = await ai.generateFullDeck(
+    const deckData = await generateDeck(getAIProvider(), {
       topic,
-      options.slideCount || 5,
-      options.tone || 'professional'
-    );
+      slideCount: options.slideCount || 5,
+      tone: options.tone || 'professional',
+    });
 
     console.log(`🧠 AI generated ${deckData.slides.length} slides. Saving to database...`);
 

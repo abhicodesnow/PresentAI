@@ -1,5 +1,6 @@
 import { MockAIProvider } from './mock';
-import { NvidiaNimProvider, OllamaProvider } from './nvidia';
+import { NvidiaNimProvider } from './nvidia';
+import { OllamaProvider } from './ollama';
 import { AIProvider } from './types';
 import { GroqProvider } from './groq';
 

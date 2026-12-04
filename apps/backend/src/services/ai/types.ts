@@ -1,22 +1,13 @@
-export type SlotContent = Record<string, string | string[]>;
+import type { DeckPrompt } from './prompt';
 
-export interface GeneratedSlide {
-  layoutId: string;
-  brief: string;
-  title?: string;
-  slots: SlotContent;
-}
+export type { GeneratedDeck, GeneratedSlide, LayoutId } from './layouts';
 
-export interface FullDeckGeneration {
-  title: string;
-  slides: GeneratedSlide[];
-}
-
+/**
+ * A chat-completion backend. Providers only transport the prompt; building
+ * it, parsing the reply and retrying live in generate-deck.ts, so every
+ * provider gets the same validation.
+ */
 export interface AIProvider {
-  generateFullDeck(
-    topic: string,
-    slideCount: number,
-    tone: string,
-    availableLayouts?: any[]
-  ): Promise<FullDeckGeneration>;
+  /** Sends the deck prompt and returns the model's raw reply (expected to be JSON). */
+  completeDeck(prompt: DeckPrompt): Promise<string>;
 }
