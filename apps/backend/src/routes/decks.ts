@@ -8,22 +8,12 @@ import { ClerkExpressWithAuth } from '@clerk/clerk-sdk-node';
 
 export const decksRouter = Router();
 
-// --- NEW ROUTE: Fetch user's deck history ---
+// Fetch the signed-in user's deck history
 decksRouter.get('/', ClerkExpressWithAuth(), async (req: any, res: any) => {
-  
-  // 1. THE PROBE: Print exactly what the backend sees when a request arrives
-  console.log("================ AUTH DEBUG ================");
-  console.log("1. Secret Key Loaded?  :", !!process.env.CLERK_SECRET_KEY);
-  console.log("2. Publishable Key?    :", !!process.env.CLERK_PUBLISHABLE_KEY);
-  console.log("3. Auth Header Sent?   :", !!req.headers.authorization);
-  console.log("4. Parsed Clerk Object :", req.auth);
-  console.log("============================================");
-
-  const userId = req.auth?.userId; 
+  const userId = req.auth?.userId;
 
   if (!userId) {
-    // If it fails, check the terminal!
-    return res.status(401).json({ error: 'Unauthorized - Check backend terminal for the debug log' });
+    return res.status(401).json({ error: 'Unauthorized' });
   }
 
   try {
@@ -35,7 +25,7 @@ decksRouter.get('/', ClerkExpressWithAuth(), async (req: any, res: any) => {
         createdAt: decks.createdAt,
       })
       .from(decks)
-      .where(eq((decks as any).userId, userId)) 
+      .where(eq(decks.userId, userId))
       .orderBy(desc(decks.createdAt)); 
 
     res.json({ decks: userDecks });
