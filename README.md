@@ -163,7 +163,7 @@ From the repository root:
 | `pnpm dev` | Runs the web app and the API with hot reload. |
 | `pnpm build` | Builds both apps (`tsc` for the API, `next build` for the web app). |
 | `pnpm test` | Runs both apps' unit tests. |
-| `pnpm lint` | Lints the web app. |
+| `pnpm lint` | Lints both apps with ESLint. The API's rules include checks for unhandled promises. |
 | `pnpm db:push` | Creates or updates the database tables from the Drizzle schema. |
 
 To run one app's script, use `--filter`: for example `pnpm --filter @presentai/backend dev` or `pnpm --filter web build`. The API also has `db:generate` and `db:studio` (Drizzle Kit).

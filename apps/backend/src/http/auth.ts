@@ -3,8 +3,14 @@ import type { Request, RequestHandler } from 'express';
 
 export type AuthedRequest = WithAuthProp<Request>;
 
+const clerkWithAuth = ClerkExpressWithAuth();
+
 /** Parses the Clerk session if there is one; guests pass through with no userId. */
-export const optionalAuth: RequestHandler = ClerkExpressWithAuth();
+export const optionalAuth: RequestHandler = (req, res, next) => {
+  // Clerk's middleware is async. Hand a rejection to the error handler
+  // instead of leaving the request hanging.
+  clerkWithAuth(req, res, next).catch(next);
+};
 
 /** The signed-in Clerk user's ID, or null for guests. */
 export function getUserId(req: Request): string | null {

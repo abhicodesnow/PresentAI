@@ -72,4 +72,4 @@ const sweepStaleJobs = () =>
     .catch((error) => console.error('Failed to sweep stale generation jobs:', error));
 
 void sweepStaleJobs();
-setInterval(sweepStaleJobs, 5 * 60 * 1000).unref();
+setInterval(() => void sweepStaleJobs(), 5 * 60 * 1000).unref();
