@@ -22,24 +22,25 @@ export async function runGenerationPipeline(
 
     console.log(`🧠 AI generated ${deckData.slides.length} slides. Saving to database...`);
 
-    for (let i = 0; i < deckData.slides.length; i++) {
-      const slide = deckData.slides[i];
-      await db.insert(slides).values({
-        deckId: deckId,
-        layoutId: slide.layoutId,
-        position: i,
-        slotData: slide.slots,
-      });
-    }
+    // All or nothing: a failure part-way must not leave a half-saved deck.
+    await db.transaction(async (tx) => {
+      await tx.insert(slides).values(
+        deckData.slides.map((slide, position) => ({
+          deckId,
+          layoutId: slide.layoutId,
+          position,
+          slotData: slide.slots,
+        })),
+      );
 
+      await tx.update(generationJobs)
+        .set({ status: 'completed', completedAt: new Date() })
+        .where(eq(generationJobs.id, jobId));
 
-    await db.update(generationJobs)
-      .set({ status: 'completed', completedAt: new Date() })
-      .where(eq(generationJobs.id, jobId));
-
-    await db.update(decks)
-      .set({ status: 'ready', title: deckData.title, updatedAt: new Date() })
-      .where(eq(decks.id, deckId));
+      await tx.update(decks)
+        .set({ status: 'ready', title: deckData.title, updatedAt: new Date() })
+        .where(eq(decks.id, deckId));
+    });
 
     console.log(`✅ Generation fully complete for deck: ${deckId}`);
 
@@ -47,12 +48,14 @@ export async function runGenerationPipeline(
     console.error(`❌ Generation pipeline failed:`, error);
     
 
-    await db.update(generationJobs)
-      .set({ status: 'failed', error: error.message, completedAt: new Date() })
-      .where(eq(generationJobs.id, jobId));
+    await db.transaction(async (tx) => {
+      await tx.update(generationJobs)
+        .set({ status: 'failed', error: error.message, completedAt: new Date() })
+        .where(eq(generationJobs.id, jobId));
 
-    await db.update(decks)
-      .set({ status: 'failed', updatedAt: new Date() })
-      .where(eq(decks.id, deckId));
+      await tx.update(decks)
+        .set({ status: 'failed', updatedAt: new Date() })
+        .where(eq(decks.id, deckId));
+    });
   }
 }
