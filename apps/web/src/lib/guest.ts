@@ -52,6 +52,14 @@ function remove(key: string): void {
   }
 }
 
+/**
+ * Whether a localStorage key is part of the guest's state, e.g. in a storage
+ * event from another tab. A null key means that tab cleared all storage.
+ */
+export function isGuestStorageKey(key: string | null): boolean {
+  return key === null || [GUEST_FLAG_KEY, GUEST_TOKEN_KEY, GUEST_DECKS_KEY].includes(key);
+}
+
 /** Whether the visitor chose to continue as a guest. */
 export function isGuestModeOn(): boolean {
   return read(GUEST_FLAG_KEY) === 'true';

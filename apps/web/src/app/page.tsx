@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { aiService, describeGenerationError } from '../lib/api-client';
 import { addGuestDeck, ensureGuestToken, isGuestModeOn } from '../lib/guest';
+import { notifyHistoryChanged } from '../lib/history-events';
 import { useAuth, useClerk } from '@clerk/nextjs';
 
 export default function Home() {
@@ -44,6 +45,7 @@ export default function Home() {
           createdAt: new Date().toISOString(),
         });
       }
+      notifyHistoryChanged();
 
       router.push(`/generate/${response.jobId}?deck=${response.deckId}`);
     } catch (error) {

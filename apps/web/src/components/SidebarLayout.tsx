@@ -8,6 +8,7 @@ import { useAuth, useClerk, UserButton } from '@clerk/nextjs';
 import { isAxiosError } from 'axios';
 import { aiService } from '../lib/api-client';
 import { clearGuestSession, getGuestDecks, getGuestToken, isGuestModeOn, removeGuestDeck } from '../lib/guest';
+import { onHistoryChanged } from '../lib/history-events';
 import type { DeckSummary } from '../lib/slides';
 import { ShareDialog } from './ShareDialog';
 
@@ -48,22 +49,38 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
   const { getToken, isSignedIn, isLoaded } = useAuth();
   const clerk = useClerk();
 
+  // Load the history when the visitor signs in or out, then only when it may
+  // have changed (a new deck, another tab, the tab coming back into view),
+  // not on every page change.
   useEffect(() => {
+    if (!isLoaded) return;
+    let stopped = false;
+    let latestLoad = 0;
+
     const loadHistory = async () => {
+      // A slow response must not overwrite a newer one, or outlive sign-out.
+      const load = ++latestLoad;
       if (isSignedIn) {
         const token = await getToken();
         await adoptGuestSession(token);
+        const decks = await aiService.getHistory(token);
+        if (stopped || load !== latestLoad) return;
         setIsGuest(false);
-        setHistory(await aiService.getHistory(token));
+        setHistory(decks);
       } else {
         const isGuestMode = isGuestModeOn();
         setIsGuest(isGuestMode);
         setHistory(isGuestMode ? getGuestDecks() : []);
       }
     };
-    
-    if (isLoaded) loadHistory();
-  }, [isSignedIn, getToken, isLoaded, pathname]);
+
+    void loadHistory();
+    const stopListening = onHistoryChanged(() => void loadHistory());
+    return () => {
+      stopped = true;
+      stopListening();
+    };
+  }, [isLoaded, isSignedIn, getToken]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {

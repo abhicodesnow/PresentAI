@@ -3,12 +3,14 @@
 import { SignIn } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
 import { startGuestMode } from '@/lib/guest';
+import { notifyHistoryChanged } from '@/lib/history-events';
 
 export default function SignInPage() {
   const router = useRouter();
 
   const handleGuestLogin = () => {
     startGuestMode();
+    notifyHistoryChanged();
     router.push('/');
   };
 
