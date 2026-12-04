@@ -1,7 +1,8 @@
+// Load .env before any other module runs: some read process.env as soon as
+// they are imported (the database connection, the rate limits).
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import { decksRouter } from './routes/decks';
 import { slidesRouter } from './routes/slides';
 import { generateRouter } from './routes/generate';
@@ -10,8 +11,6 @@ import { apiRateLimit } from './http/rate-limit';
 import { assertClerkConfigured, readTrustProxy } from './config';
 import { initAIProvider } from './services/ai/registry';
 import { failStaleJobs } from './services/generation';
-
-dotenv.config();
 
 // Fail fast on configuration that would break every request later: missing
 // Clerk keys, or a missing/misspelled AI_PROVIDER or AI API key.
