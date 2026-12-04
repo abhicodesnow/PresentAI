@@ -20,7 +20,8 @@ export default function Home() {
     e.preventDefault();
     if (!topic.trim() || isGenerating) return;
 
-    const isGuestMode = isGuestModeOn();
+    // A signed-in user is never a guest, whatever this browser remembers.
+    const isGuestMode = !isSignedIn && isGuestModeOn();
 
     if (!isSignedIn && !isGuestMode) {
       clerk.redirectToSignIn();
@@ -32,7 +33,7 @@ export default function Home() {
     try {
       // The guest token makes the guest the owner of the new deck.
       if (isGuestMode) ensureGuestToken();
-      const token = await getToken();
+      const token = isSignedIn ? await getToken() : null;
       const response = await aiService.generateDeck(topic, 5, 'professional', token);
 
       if (isGuestMode) {

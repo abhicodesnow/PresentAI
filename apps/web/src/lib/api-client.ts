@@ -73,6 +73,12 @@ export const aiService = {
       throw error;
     }
   },
+  /** Moves the decks made with this browser's guest token into the signed-in account. */
+  claimGuestDecks: async (token: string | null): Promise<number> => {
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    const { data } = await api.post<{ claimed: number }>('/decks/claim', undefined, { headers });
+    return data.claimed;
+  },
   deleteDeck: async (id: string, token: string | null) => {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
     await api.delete(`/decks/${id}`, { headers });

@@ -1,11 +1,12 @@
 import { Router } from 'express';
-import { and, eq, asc, desc } from 'drizzle-orm';
+import { and, eq, asc, desc, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { decks, slides } from '../db/schema';
 import { ownedBy } from '../db/ownership';
 import { asyncHandler } from '../http/async-handler';
 import { getRequester, getUserId, requireUser, requireUserOrGuest } from '../http/auth';
+import { getGuestTokenHash } from '../http/guest';
 import { rejectInvalidUuidParam } from '../http/validation';
 
 export const decksRouter = Router();
@@ -40,6 +41,30 @@ decksRouter.get(
       .orderBy(desc(decks.createdAt));
 
     res.json({ decks: userDecks });
+  }),
+);
+
+// Move the decks made with the request's guest token into the signed-in
+// user's account. The web app calls this when a guest signs in or signs up.
+decksRouter.post(
+  '/claim',
+  requireUser,
+  asyncHandler(async (req, res) => {
+    const userId = getUserId(req)!;
+    const guestTokenHash = getGuestTokenHash(req);
+
+    if (!guestTokenHash) {
+      res.status(400).json({ error: 'Send the guest token in the X-Guest-Token header' });
+      return;
+    }
+
+    const claimed = await db
+      .update(decks)
+      .set({ userId, guestTokenHash: null })
+      .where(and(eq(decks.guestTokenHash, guestTokenHash), isNull(decks.userId)))
+      .returning({ id: decks.id });
+
+    res.json({ claimed: claimed.length });
   }),
 );
 

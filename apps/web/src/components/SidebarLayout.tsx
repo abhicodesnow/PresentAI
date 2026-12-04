@@ -7,7 +7,7 @@ import { Menu, X, Clock, FileText, User, MoreVertical, Share2, Trash, ExternalLi
 import { useAuth, useClerk, UserButton } from '@clerk/nextjs';
 import { isAxiosError } from 'axios';
 import { aiService } from '../lib/api-client';
-import { clearGuestSession, getGuestDecks, isGuestModeOn, removeGuestDeck } from '../lib/guest';
+import { clearGuestSession, getGuestDecks, getGuestToken, isGuestModeOn, removeGuestDeck } from '../lib/guest';
 import type { DeckSummary } from '../lib/slides';
 
 import { 
@@ -20,6 +20,24 @@ import {
 
 /** A deck in the history list: from the API when signed in, from localStorage for guests. */
 type HistoryItem = Pick<DeckSummary, 'id' | 'title'>;
+
+/**
+ * Runs once the visitor is signed in. Moves the decks they made as a guest
+ * in this browser into their account, then ends guest mode, so it can't
+ * linger on a signed-in user. If the move fails, guest mode stays so the
+ * next page load tries again.
+ */
+async function adoptGuestSession(token: string | null): Promise<void> {
+  if (getGuestToken()) {
+    try {
+      await aiService.claimGuestDecks(token);
+    } catch (error) {
+      console.error('Could not move guest decks into the account:', error);
+      return;
+    }
+  }
+  clearGuestSession();
+}
 
 export default function SidebarLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -40,15 +58,15 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
 
   useEffect(() => {
     const loadHistory = async () => {
-      const isGuestMode = isGuestModeOn();
-      setIsGuest(isGuestMode);
-
       if (isSignedIn) {
         const token = await getToken();
-        const dbHistory = await aiService.getHistory(token);
-        setHistory(dbHistory);
-      } else if (isGuestMode) {
-        setHistory(getGuestDecks());
+        await adoptGuestSession(token);
+        setIsGuest(false);
+        setHistory(await aiService.getHistory(token));
+      } else {
+        const isGuestMode = isGuestModeOn();
+        setIsGuest(isGuestMode);
+        setHistory(isGuestMode ? getGuestDecks() : []);
       }
     };
     
@@ -65,10 +83,9 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const handleExitGuestMode = () => {
-    clearGuestSession();
-    setIsGuest(false);
-    setHistory([]);
+  // Guest mode ends after signing in, once the guest's decks have moved into
+  // the account (see adoptGuestSession).
+  const handleGuestSignIn = () => {
     clerk.redirectToSignIn();
   };
 
@@ -234,7 +251,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                 <div className="flex items-center justify-center w-7 h-7 rounded-full bg-foreground/5 border border-foreground/10 text-foreground/50">
                   <User className="w-4 h-4" />
                 </div>
-                <button onClick={handleExitGuestMode} className="text-xs font-medium text-foreground/40 hover:text-foreground transition-colors">
+                <button onClick={handleGuestSignIn} className="text-xs font-medium text-foreground/40 hover:text-foreground transition-colors">
                   Log in to save
                 </button>
               </div>

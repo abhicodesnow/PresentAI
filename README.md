@@ -10,7 +10,7 @@ It is a pnpm monorepo with a Next.js frontend (`apps/web`) and an Express API (`
 
 - **Decks from a topic.** The model writes 5 slides by default (the API accepts 3 to 15), choosing among five slide layouts. Its reply is validated and repaired before anything is saved, and unusable replies are retried.
 - **Present mode.** Full-screen slides with keyboard (← → Space Esc), swipe and click navigation. Slides keep their proportions on any screen, and crowded slides shrink their text to fit.
-- **Accounts or guest mode.** Signed-in users (Clerk) get a deck history in the sidebar and can delete their decks. Guests can generate and delete decks too; the browser keeps their list.
+- **Accounts or guest mode.** Signed-in users (Clerk) get a deck history in the sidebar and can delete their decks. Guests can generate and delete decks too; the browser keeps their list, and signing in or signing up moves their decks into the account.
 - **Sharing.** Every deck has a public link, with share buttons for X, LinkedIn, WhatsApp and email.
 - **Your choice of model.** Groq (Llama 3.3 70B, recommended), NVIDIA NIM, a local model through Ollama, or an offline mock provider for development.
 
@@ -204,6 +204,7 @@ A deck's owner is the signed-in user who created it or, for a guest's deck, whoe
 | `POST /api/generate` | optional | Start generating a deck. Body: `topic` (3 to 500 characters), `slideCount` (3 to 15, default 5), `tone` (`professional`, `casual` or `bold`). Returns `202` with `{ deckId, jobId }`. Rate limited. |
 | `GET /api/generate/:jobId/status` | none | `{ jobId, deckId, status, error, startedAt, completedAt }`, where `status` is `pending`, `running`, `completed` or `failed`. |
 | `GET /api/decks` | signed in | The user's decks. |
+| `POST /api/decks/claim` | signed in, with `X-Guest-Token` | Move the decks created with the guest token into the user's account. Returns `{ claimed }`, the number of decks moved. |
 | `GET /api/decks/:id` | none | A deck with its slides. Public, so share links work. |
 | `PATCH /api/decks/:id` | owner | Change `title` and/or `theme`. Returns the deck without its slides. |
 | `DELETE /api/decks/:id` | owner | Delete a deck. |
@@ -215,6 +216,8 @@ Status codes: `400` invalid input, `401` not signed in (and, where guests are al
 ## Guest mode and rate limits
 
 Guests can generate decks without an account. The first time a guest generates a deck, the web app creates a guest token, a random secret kept in the browser's localStorage with the guest's list of decks, and sends it with every API request. The API stores a SHA-256 hash of the token with each deck the guest creates, and whoever holds the token owns those decks: they can delete them (and edit them through the API). Clearing the browser's storage loses the token, and with it the guest's access to their decks.
+
+When a guest signs in or signs up, the web app moves the decks made with their guest token into the account (`POST /api/decks/claim`) and then ends guest mode in that browser. If moving them fails, guest mode stays and the next page load tries again.
 
 Decks created by guests before guest tokens existed have no owner: they can't be edited or deleted, and removing one from a guest's list only hides it.
 
