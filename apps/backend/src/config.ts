@@ -30,6 +30,20 @@ export function readTrustProxy(): number | string {
   return raw;
 }
 
+/**
+ * Throws unless both Clerk keys are set. The Clerk middleware runs on every
+ * API request, guests' included, and fails each one (HTTP 500) without them.
+ */
+export function assertClerkConfigured(env: NodeJS.ProcessEnv = process.env): void {
+  const missing = ['CLERK_SECRET_KEY', 'CLERK_PUBLISHABLE_KEY'].filter((name) => !env[name]?.trim());
+  if (missing.length > 0) {
+    throw new Error(
+      `${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} not set. ` +
+        'Copy the keys from the Clerk dashboard (API keys page).',
+    );
+  }
+}
+
 /** Timeouts and retry budget for AI generation. */
 export const aiConfig = {
   /** One HTTP request to the AI provider. The SDK retries timeouts, 429s and 5xx up to sdkMaxRetries times. */

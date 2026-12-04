@@ -7,18 +7,19 @@ import { slidesRouter } from './routes/slides';
 import { generateRouter } from './routes/generate';
 import { errorHandler, notFoundHandler } from './http/errors';
 import { apiRateLimit } from './http/rate-limit';
-import { readTrustProxy } from './config';
+import { assertClerkConfigured, readTrustProxy } from './config';
 import { initAIProvider } from './services/ai/registry';
 import { failStaleJobs } from './services/generation';
 
 dotenv.config();
 
-// Fail fast on a missing/misspelled AI_PROVIDER or a missing API key,
-// instead of serving placeholder decks or failing every generation.
+// Fail fast on configuration that would break every request later: missing
+// Clerk keys, or a missing/misspelled AI_PROVIDER or AI API key.
 try {
+  assertClerkConfigured();
   initAIProvider();
 } catch (error) {
-  console.error(`❌ Invalid AI configuration: ${(error as Error).message}`);
+  console.error(`❌ Invalid configuration: ${(error as Error).message}`);
   process.exit(1);
 }
 
