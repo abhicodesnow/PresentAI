@@ -1,5 +1,5 @@
 import axios, { isAxiosError } from 'axios';
-import type { Deck } from './slides';
+import type { Deck, DeckSummary } from './slides';
 
 const defaultApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
@@ -45,10 +45,10 @@ export const aiService = {
     const { data } = await api.get(`/generate/${jobId}/status`);
     return data;
   },
-  getHistory: async (token: string | null) => {
+  getHistory: async (token: string | null): Promise<DeckSummary[]> => {
     try {
       const headers = token ? { Authorization: `Bearer ${token}` } : {};
-      const { data } = await api.get('/decks', { headers });
+      const { data } = await api.get<{ decks?: DeckSummary[] }>('/decks', { headers });
       return data.decks || [];
     } catch (error) {
       console.error('Error fetching history:', error);

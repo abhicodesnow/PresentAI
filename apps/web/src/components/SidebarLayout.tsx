@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Menu, X, Clock, FileText, User, MoreVertical, Share2, Trash, ExternalLink, Check, Copy, Maximize, Sparkles} from 'lucide-react';
 import { useAuth, useClerk, UserButton } from '@clerk/nextjs';
 import { aiService } from '../lib/api-client';
+import type { DeckSummary } from '../lib/slides';
 
 import { 
   XShareButton, XIcon,
@@ -15,12 +16,15 @@ import {
 } from 'react-share';
 
 
+/** A deck in the history list: from the API when signed in, from localStorage for guests. */
+type HistoryItem = Pick<DeckSummary, 'id' | 'title'>;
+
 export default function SidebarLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [history, setHistory] = useState<any[]>([]);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
   const [isGuest, setIsGuest] = useState(false);
   
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
@@ -92,8 +96,8 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
 
     try {
       if (isGuest) {
-        const currentHistory = JSON.parse(localStorage.getItem('presentai_guest_history') || '[]');
-        const updated = currentHistory.filter((item: any) => item.id !== id);
+        const currentHistory: HistoryItem[] = JSON.parse(localStorage.getItem('presentai_guest_history') || '[]');
+        const updated = currentHistory.filter((item) => item.id !== id);
         localStorage.setItem('presentai_guest_history', JSON.stringify(updated));
         setHistory(updated);
       } else {
