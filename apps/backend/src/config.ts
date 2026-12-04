@@ -29,3 +29,14 @@ export function readTrustProxy(): number | string {
   if (/^\d+$/.test(raw)) return Number(raw);
   return raw;
 }
+
+/** Timeouts and retry budget for AI generation. */
+export const aiConfig = {
+  /** One HTTP request to the AI provider. The SDK retries timeouts, 429s and 5xx up to sdkMaxRetries times. */
+  requestTimeoutMs: readIntEnv('AI_REQUEST_TIMEOUT_MS', 90_000, 1_000),
+  sdkMaxRetries: 2,
+  /** Hard deadline for a whole generation, across every attempt. */
+  generationTimeoutMs: readIntEnv('GENERATION_TIMEOUT_MS', 180_000, 1_000),
+  /** Attempts when the model's reply is unusable (bad JSON, too few slides, ...). */
+  maxAttempts: readIntEnv('AI_MAX_ATTEMPTS', 3, 1),
+};

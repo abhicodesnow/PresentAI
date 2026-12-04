@@ -1,5 +1,16 @@
-import type { AIProvider } from './types';
+import type { AIProvider, CompletionOptions } from './types';
 import type { DeckPrompt } from './prompt';
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }, { once: true });
+  });
+}
 
 /**
  * Offline provider for local development: no API key, no credits. It
@@ -7,11 +18,11 @@ import type { DeckPrompt } from './prompt';
  * layout, so the parser and the slide renderer are exercised end to end.
  */
 export class MockAIProvider implements AIProvider {
-  async completeDeck(prompt: DeckPrompt): Promise<string> {
+  async completeDeck(prompt: DeckPrompt, options: CompletionOptions = {}): Promise<string> {
     const { topic, slideCount, tone } = prompt.request;
 
     // Simulate the time it takes an LLM to think
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    await sleep(800, options.signal);
 
     const middle = [
       {
