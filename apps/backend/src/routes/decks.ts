@@ -1,27 +1,31 @@
-import { Router, type Request, type Response } from 'express';
-import { eq, asc, desc } from 'drizzle-orm';
+import { Router } from 'express';
+import { and, eq, asc, desc } from 'drizzle-orm';
 import { z } from 'zod';
-import { ClerkExpressWithAuth, type WithAuthProp } from '@clerk/clerk-sdk-node';
 import { db } from '../db';
 import { decks, slides } from '../db/schema';
 import { asyncHandler } from '../http/async-handler';
+import { getUserId, requireUser } from '../http/auth';
 import { rejectInvalidUuidParam } from '../http/validation';
 
 export const decksRouter = Router();
 
 decksRouter.param('id', rejectInvalidUuidParam('Deck not found'));
 
+const updateDeckSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    theme: z.string().trim().min(1).max(50).optional(),
+  })
+  .refine((data) => data.title !== undefined || data.theme !== undefined, {
+    message: 'Provide a title or theme to update',
+  });
+
 // Fetch the signed-in user's deck history
 decksRouter.get(
   '/',
-  ClerkExpressWithAuth(),
-  asyncHandler(async (req: WithAuthProp<Request>, res: Response) => {
-    const userId = req.auth?.userId;
-
-    if (!userId) {
-      res.status(401).json({ error: 'Unauthorized' });
-      return;
-    }
+  requireUser,
+  asyncHandler(async (req, res) => {
+    const userId = getUserId(req)!;
 
     const userDecks = await db
       .select({
@@ -67,17 +71,18 @@ decksRouter.get(
   }),
 );
 
+// Rename / re-theme a deck. Only its owner may edit it.
 decksRouter.patch(
   '/:id',
+  requireUser,
   asyncHandler(async (req, res) => {
+    const userId = getUserId(req)!;
     const { id } = req.params;
 
-    const body = z
-      .object({ title: z.string().optional(), theme: z.string().optional() })
-      .safeParse(req.body);
+    const body = updateDeckSchema.safeParse(req.body);
 
     if (!body.success) {
-      res.status(400).json({ error: body.error.flatten() });
+      res.status(400).json({ error: z.flattenError(body.error) });
       return;
     }
 
@@ -85,10 +90,12 @@ decksRouter.patch(
     if (body.data.title !== undefined) updates.title = body.data.title;
     if (body.data.theme !== undefined) updates.theme = body.data.theme;
 
+    // Ownership is part of the WHERE clause, so check and update are atomic.
+    // Someone else's deck looks exactly like a missing one.
     const [updated] = await db
       .update(decks)
       .set(updates)
-      .where(eq(decks.id, id))
+      .where(and(eq(decks.id, id), eq(decks.userId, userId)))
       .returning();
 
     if (!updated) {
@@ -102,15 +109,10 @@ decksRouter.patch(
 
 decksRouter.delete(
   '/:id',
-  ClerkExpressWithAuth(),
-  asyncHandler(async (req: WithAuthProp<Request>, res: Response) => {
-    const userId = req.auth?.userId;
+  requireUser,
+  asyncHandler(async (req, res) => {
+    const userId = getUserId(req)!;
     const { id } = req.params;
-
-    if (!userId) {
-      res.status(401).json({ error: 'Unauthorized' });
-      return;
-    }
 
     const [deck] = await db.select().from(decks).where(eq(decks.id, id)).limit(1);
 

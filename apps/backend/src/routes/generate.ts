@@ -1,11 +1,11 @@
-import { Router, type IRouter, type Request, type Response } from 'express';
+import { Router, type IRouter } from 'express';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { decks, generationJobs } from '../db/schema';
-import { ClerkExpressWithAuth, type WithAuthProp } from '@clerk/clerk-sdk-node';
 import { runGenerationPipeline } from '../services/generation';
 import { asyncHandler } from '../http/async-handler';
+import { getUserId, optionalAuth } from '../http/auth';
 import { rejectInvalidUuidParam } from '../http/validation';
 
 interface GenerationOptions {
@@ -29,8 +29,8 @@ const generateSchema = z.object({
 
 generateRouter.post(
   '/',
-  ClerkExpressWithAuth(),
-  asyncHandler(async (req: WithAuthProp<Request>, res: Response) => {
+  optionalAuth,
+  asyncHandler(async (req, res) => {
     const parsed = generateSchema.safeParse(req.body);
 
     if (!parsed.success) {
@@ -45,7 +45,7 @@ generateRouter.post(
     if (theme !== undefined) options.theme = theme;
 
     // Safely extract the user ID (it will be null for guests, which is exactly what we want)
-    const userId = req.auth?.userId || null;
+    const userId = getUserId(req);
 
     const [deck] = await db
       .insert(decks)
