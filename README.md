@@ -43,6 +43,7 @@ packages/
   present-types/                shared Zod schemas (not used by the apps yet)
   present-ui/                   empty placeholder
 docker-compose.yml              PostgreSQL for local development (and Redis, not used yet)
+.github/workflows/ci.yml        CI: lint, tests and build
 ```
 
 ---
@@ -239,6 +240,8 @@ Runs the unit tests with Node's built-in test runner (through `tsx`). They need 
 - `apps/web`: reading slide content for each layout, including older and malformed slides.
 
 To try the whole flow without spending AI credits, run the API with `AI_PROVIDER=mock`.
+
+GitHub Actions (`.github/workflows/ci.yml`) checks every pull request and every push to `main`: it installs from the lockfile (`pnpm install --frozen-lockfile`), then runs `pnpm lint`, `pnpm test` and `pnpm build`. None of these need a database or API keys.
 
 ## Deployment
 
