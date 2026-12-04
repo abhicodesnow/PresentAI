@@ -2,25 +2,16 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { deckService } from '@/lib/api-client';
-import { Loader2, ChevronLeft, ChevronRight, X, Maximize2, Minimize2, Sparkles } from 'lucide-react';
+import { deckService, describeDeckLoadError } from '@/lib/api-client';
+import type { Deck } from '@/lib/slides';
+import { StageSlide } from '@/components/SlideContent';
+import { Loader2, ChevronLeft, ChevronRight, X, Maximize2, Minimize2, Sparkles, AlertCircle } from 'lucide-react';
 
-const safeRender = (data: any, fallback: string): string => {
-  if (!data) return fallback;
-  if (typeof data === 'string') return data;
-  try {
-    if (Array.isArray(data)) {
-      return data.map(item => typeof item === 'string' ? item : Object.values(item).filter(v => typeof v === 'string').join(' ')).filter(Boolean).join('\n\n') || fallback;
-    }
-    if (typeof data === 'object') {
-      const vals = Object.values(data).filter(v => typeof v === 'string').join(' ');
-      return vals.trim() ? vals : JSON.stringify(data); 
-    }
-  } catch (e) {
-    return fallback;
-  }
-  return String(data);
-};
+/** A deck still generating, or whose generation failed, has nothing to present. */
+function presentableSlides(deck: Deck | null) {
+  if (!deck || deck.status === 'generating' || deck.status === 'failed') return [];
+  return deck.slides;
+}
 
 export default function PresentationCarousel() {
   const params = useParams();
@@ -28,7 +19,8 @@ export default function PresentationCarousel() {
   const searchParams = useSearchParams();
   const deckId = params.deckId as string;
   
-  const [deck, setDeck] = useState<any>(null);
+  const [deck, setDeck] = useState<Deck | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [currentSlide, setCurrentSlide] = useState(0);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
@@ -36,20 +28,32 @@ export default function PresentationCarousel() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showLaunchOverlay, setShowLaunchOverlay] = useState(false);
 
+  const slides = presentableSlides(deck);
+  const lastSlide = slides.length - 1;
+
   useEffect(() => {
     if (!deckId) return;
+    let cancelled = false;
+
     deckService.getDeck(deckId)
       .then((data) => {
-        setDeck(data?.deck || data);
+        if (cancelled) return;
+        setDeck(data);
         setLoading(false);
-        if (searchParams.get('fullscreen') === 'true') {
+        if (searchParams.get('fullscreen') === 'true' && presentableSlides(data).length > 0) {
           setShowLaunchOverlay(true);
         }
       })
       .catch((err) => {
+        if (cancelled) return;
         console.error('Failed to load deck:', err);
+        setLoadError(describeDeckLoadError(err));
         setLoading(false);
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, [deckId, searchParams]);
 
   useEffect(() => {
@@ -84,9 +88,9 @@ export default function PresentationCarousel() {
   };
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (!deck?.slides) return;
+    if (lastSlide < 0) return;
     if (e.key === 'ArrowRight' || e.key === ' ') {
-      setCurrentSlide((prev) => Math.min(prev + 1, deck.slides.length - 1));
+      setCurrentSlide((prev) => Math.min(prev + 1, lastSlide));
     } else if (e.key === 'ArrowLeft') {
       setCurrentSlide((prev) => Math.max(prev - 1, 0));
     } else if (e.key === 'Escape') {
@@ -94,7 +98,7 @@ export default function PresentationCarousel() {
         router.push(`/deck/${deckId}`);
       }
     }
-  }, [deck, deckId, router]);
+  }, [lastSlide, deckId, router]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
@@ -106,13 +110,13 @@ export default function PresentationCarousel() {
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
-    if (touchStartX === null || !deck?.slides) return;
+    if (touchStartX === null || lastSlide < 0) return;
     const touchEndX = e.clientX;
     const deltaX = touchStartX - touchEndX;
     const swipeThreshold = 50;
 
     if (deltaX > swipeThreshold) {
-      setCurrentSlide((prev) => Math.min(prev + 1, deck.slides.length - 1));
+      setCurrentSlide((prev) => Math.min(prev + 1, lastSlide));
     } else if (deltaX < -swipeThreshold) {
       setCurrentSlide((prev) => Math.max(prev - 1, 0));
     }
@@ -127,16 +131,46 @@ export default function PresentationCarousel() {
     );
   }
 
-  if (!deck || !deck.slides) {
+  if (loadError || !deck) {
     return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#050505] text-red-500 gap-4">
-        <p>Could not load presentation for preview.</p>
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#050505] text-red-500 gap-4 px-6 text-center">
+        <p>{loadError ?? 'Could not load presentation for preview.'}</p>
         <button onClick={() => router.push('/')} className="px-4 py-2 bg-white/10 rounded-full text-white">Return Home</button>
       </div>
     );
   }
 
-  const slides = deck.slides;
+  if (slides.length === 0) {
+    const failed = deck.status === 'failed';
+    const generating = deck.status === 'generating';
+    return (
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-[#050505] text-white gap-3 px-6 text-center">
+        {failed && <AlertCircle className="w-10 h-10 text-red-500 mb-2" />}
+        {generating && <Loader2 className="w-8 h-8 animate-spin text-white/40 mb-2" />}
+        <p className="text-lg font-medium">
+          {failed
+            ? 'This presentation failed to generate.'
+            : generating
+              ? 'This presentation is still being generated.'
+              : 'This presentation has no slides.'}
+        </p>
+        <div className="flex items-center gap-3 mt-4">
+          <button
+            onClick={() => router.push(`/deck/${deckId}`)}
+            className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-full text-sm font-medium transition-colors"
+          >
+            Back to deck
+          </button>
+          <button
+            onClick={() => router.push('/')}
+            className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-full text-sm font-medium transition-colors"
+          >
+            Return Home
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-screen w-screen bg-[#050505] text-white overflow-hidden flex flex-col relative selection:bg-white/20 font-sans">
@@ -171,7 +205,7 @@ export default function PresentationCarousel() {
       {/* Top Header Controls */}
       <div className="absolute top-0 w-full p-6 flex justify-between items-center z-50 pointer-events-none">
         <div className="text-white/50 font-medium tracking-tight truncate max-w-md pointer-events-auto drop-shadow-md">
-          {safeRender(deck.title, 'Untitled Presentation')}
+          {deck.title || 'Untitled Presentation'}
         </div>
         
         <div className="flex items-center gap-3 pointer-events-auto">
@@ -203,7 +237,7 @@ export default function PresentationCarousel() {
         
         {/* --- NEW: FROSTED GLASS SLIDE CANVAS --- */}
         <div 
-          className="relative w-full max-w-6xl aspect-video bg-gradient-to-br from-[#1a1a1c]/90 to-[#0e0e10]/90 border border-white/[0.08] backdrop-blur-2xl rounded-3xl shadow-[0_0_80px_-20px_rgba(255,255,255,0.05)] overflow-hidden flex select-none touch-none cursor-grab active:cursor-grabbing"
+          className="@container relative w-full max-w-6xl aspect-video bg-gradient-to-br from-[#1a1a1c]/90 to-[#0e0e10]/90 border border-white/[0.08] backdrop-blur-2xl rounded-3xl shadow-[0_0_80px_-20px_rgba(255,255,255,0.05)] overflow-hidden flex select-none touch-none cursor-grab active:cursor-grabbing"
           onPointerDown={handlePointerDown}
           onPointerUp={handlePointerUp}
           onPointerCancel={() => setTouchStartX(null)}
@@ -213,30 +247,14 @@ export default function PresentationCarousel() {
             className="flex w-full h-full transition-transform duration-500 ease-out"
             style={{ transform: `translateX(-${currentSlide * 100}%)` }}
           >
-            {slides.map((slide: any, index: number) => {
-              const content = slide?.slots || slide?.slotData;
-              return (
-                <div key={slide.id || index} className="w-full h-full flex-shrink-0 flex flex-col justify-center p-12 md:p-24">
-                  <div className="max-w-4xl relative z-10">
-                    <div className="text-sm font-bold tracking-[0.2em] text-white/30 uppercase mb-6 flex items-center gap-4">
-                      <span className="w-8 h-[1px] bg-white/20"></span>
-                      Slide {index + 1}
-                    </div>
-                    <h2 className="text-4xl md:text-6xl font-semibold tracking-tight mb-6 text-balance leading-[1.1] drop-shadow-sm">
-                      {safeRender(content?.title, 'No Title Generated')}
-                    </h2>
-                    {content?.subtitle && (
-                      <h3 className="text-2xl text-white/60 mb-8 font-medium">
-                        {safeRender(content?.subtitle, '')}
-                      </h3>
-                    )}
-                    <p className="text-xl md:text-2xl leading-relaxed text-white/70 whitespace-pre-wrap font-light">
-                      {safeRender(content?.body, '')}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
+            {slides.map((slide, index) => (
+              <StageSlide
+                key={slide.id}
+                slide={slide}
+                label={`Slide ${index + 1}`}
+                current={index === currentSlide}
+              />
+            ))}
           </div>
         </div>
 
@@ -245,6 +263,7 @@ export default function PresentationCarousel() {
           <button 
             onClick={() => setCurrentSlide(p => Math.max(p - 1, 0))}
             disabled={currentSlide === 0}
+            aria-label="Previous slide"
             className="w-12 h-12 flex items-center justify-center rounded-full bg-white/5 border border-white/5 hover:bg-white/15 disabled:opacity-0 transition-all backdrop-blur-md pointer-events-auto shadow-lg"
           >
             <ChevronLeft className="w-5 h-5" />
@@ -253,8 +272,9 @@ export default function PresentationCarousel() {
         
         <div className="absolute inset-y-0 right-4 md:right-12 flex items-center z-40 pointer-events-none">
           <button 
-            onClick={() => setCurrentSlide(p => Math.min(p + 1, slides.length - 1))}
-            disabled={currentSlide === slides.length - 1}
+            onClick={() => setCurrentSlide(p => Math.min(p + 1, lastSlide))}
+            disabled={currentSlide === lastSlide}
+            aria-label="Next slide"
             className="w-12 h-12 flex items-center justify-center rounded-full bg-white/5 border border-white/5 hover:bg-white/15 disabled:opacity-0 transition-all backdrop-blur-md pointer-events-auto shadow-lg"
           >
             <ChevronRight className="w-5 h-5" />
@@ -265,10 +285,12 @@ export default function PresentationCarousel() {
       {/* Progress Footer Dots */}
       <div className="absolute bottom-8 w-full flex justify-center z-40 pointer-events-none">
         <div className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-black/40 backdrop-blur-xl border border-white/10 shadow-2xl pointer-events-auto">
-          {slides.map((_: any, idx: number) => (
+          {slides.map((slide, idx) => (
             <button
-              key={idx}
+              key={slide.id}
               onClick={() => setCurrentSlide(idx)}
+              aria-label={`Go to slide ${idx + 1}`}
+              aria-current={currentSlide === idx ? 'step' : undefined}
               className={`h-1.5 rounded-full transition-all duration-500 ease-out ${currentSlide === idx ? 'w-8 bg-white shadow-[0_0_10px_rgba(255,255,255,0.5)]' : 'w-2 bg-white/20 hover:bg-white/40'}`}
             />
           ))}

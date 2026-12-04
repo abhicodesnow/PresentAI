@@ -1,4 +1,5 @@
 import axios, { isAxiosError } from 'axios';
+import type { Deck } from './slides';
 
 const defaultApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
@@ -26,6 +27,14 @@ export function describeGenerationError(error: unknown): string {
   return 'Failed to connect to the AI.';
 }
 
+/** User-facing message for a deck that failed to load. */
+export function describeDeckLoadError(error: unknown): string {
+  if (isAxiosError(error) && error.response?.status === 404) {
+    return 'This presentation could not be found.';
+  }
+  return 'Could not load this presentation. Check your connection and try again.';
+}
+
 export const aiService = {
   generateDeck: async (topic: string, slideCount: number = 5, tone: string = 'professional', token?: string | null) => {
     const headers = token ? { Authorization: `Bearer ${token}` } : {};
@@ -46,9 +55,9 @@ export const aiService = {
       return [];
     }
   },
-  getDeck: async (id: string) => {
+  getDeck: async (id: string): Promise<Deck> => {
     try {
-      const { data } = await api.get(`/decks/${id}`);
+      const { data } = await api.get<Deck>(`/decks/${id}`);
       return data;
     } catch (error) {
       console.error('Error fetching deck:', error);
@@ -68,8 +77,8 @@ export const aiService = {
 };
 
 export const deckService = {
-  getDeck: async (deckId: string) => {
-    const { data } = await api.get(`/decks/${deckId}`);
+  getDeck: async (deckId: string): Promise<Deck> => {
+    const { data } = await api.get<Deck>(`/decks/${deckId}`);
     return data;
   }
 };

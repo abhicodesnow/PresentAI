@@ -3,58 +3,41 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { deckService } from '@/lib/api-client';
+import { deckService, describeDeckLoadError } from '@/lib/api-client';
+import type { Deck } from '@/lib/slides';
+import { SlideContent } from '@/components/SlideContent';
 import { Loader2, ArrowLeft, Eye, Play, AlertCircle, RefreshCw } from 'lucide-react';
-
-const safeRender = (data: any, fallback: string): string => {
-  if (!data) return fallback;
-  if (typeof data === 'string') return data;
-  
-  try {
-    if (Array.isArray(data)) {
-      return data.map(item => {
-        if (typeof item === 'string') return item;
-        if (typeof item === 'object' && item !== null) {
-           return Object.values(item).filter(v => typeof v === 'string').join(' ');
-        }
-        return String(item);
-      }).filter(Boolean).join('\n\n') || fallback;
-    }
-    
-    if (typeof data === 'object') {
-      const vals = Object.values(data).filter(v => typeof v === 'string').join(' ');
-      return vals.trim() ? vals : JSON.stringify(data); 
-    }
-  } catch (e) {
-    return fallback;
-  }
-  
-  return String(data);
-};
 
 export default function PresentationView() {
   const params = useParams();
   const deckId = params.deckId as string;
   
-  const [deck, setDeck] = useState<any>(null);
+  const [deck, setDeck] = useState<Deck | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!deckId) return;
+    let cancelled = false;
 
     deckService.getDeck(deckId)
       .then((data) => {
-        const extractedDeck = data?.deck || data;
-        setDeck(extractedDeck);
+        if (cancelled) return;
+        setDeck(data);
+        setError(null);
         setLoading(false);
       })
       .catch((err) => {
+        if (cancelled) return;
         console.error('Failed to load deck:', err);
-        setError('Could not find this presentation.');
+        setError(describeDeckLoadError(err));
         setLoading(false);
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, [deckId, reloadKey]);
 
   if (loading) {
@@ -118,6 +101,8 @@ export default function PresentationView() {
     );
   }
 
+  const slideCount = deck.slides.length;
+
   return (
     <main className="relative min-h-full bg-background text-foreground p-8 md:p-16">
       
@@ -138,10 +123,10 @@ export default function PresentationView() {
           {/* Title & Metadata */}
           <div className="flex-1 min-w-0">
             <h1 className="text-4xl md:text-6xl font-semibold tracking-tighter mb-4 text-balance break-words leading-tight">
-              {safeRender(deck?.title, 'Untitled Presentation')}
+              {deck.title || 'Untitled Presentation'}
             </h1>
             <p className="text-foreground/40 font-medium">
-              Generated AI Deck • {deck?.slides?.length || 0} Slides
+              Generated AI Deck • {slideCount} {slideCount === 1 ? 'Slide' : 'Slides'}
             </p>
           </div>
 
@@ -168,34 +153,22 @@ export default function PresentationView() {
 
         {/* SLIDES CONTENT */}
         <div className="space-y-16">
-          {deck?.slides?.map((slide: any, index: number) => {
-            const slideContent = slide?.slots || slide?.slotData;
+          {deck.slides.map((slide, index) => (
+            <section
+              key={slide.id}
+              aria-label={`Slide ${index + 1}`}
+              className="p-8 md:p-12 border border-foreground/10 rounded-3xl hover:border-foreground/30 transition-colors shadow-sm"
+            >
+              <div className="text-sm font-bold tracking-widest text-foreground/30 uppercase mb-8">
+                Slide {index + 1}
+              </div>
+              <SlideContent slide={slide} variant="card" />
+            </section>
+          ))}
 
-            return (
-              <section 
-                key={slide?.id || index} 
-                className="p-8 md:p-12 border border-foreground/10 rounded-3xl hover:border-foreground/30 transition-colors shadow-sm"
-              >
-                <div className="text-sm font-bold tracking-widest text-foreground/30 uppercase mb-8">
-                  Slide {index + 1}
-                </div>
-                
-                <h2 className="text-3xl font-medium tracking-tight mb-6">
-                  {safeRender(slideContent?.title, 'No Title Generated')}
-                </h2>
-                
-                {slideContent?.subtitle && (
-                  <h3 className="text-xl text-foreground/60 mb-6 font-medium">
-                    {safeRender(slideContent?.subtitle, '')}
-                  </h3>
-                )}
-                
-                <p className="text-lg leading-relaxed text-foreground/80 whitespace-pre-wrap">
-                  {safeRender(slideContent?.body, 'No content available for this slide.')}
-                </p>
-              </section>
-            );
-          })}
+          {slideCount === 0 && (
+            <p className="text-lg text-foreground/40">This presentation has no slides.</p>
+          )}
         </div>
 
       </div>
