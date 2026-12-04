@@ -15,8 +15,6 @@ import {
 } from 'react-share';
 
 
-import UpgradeButton from './UpgradeButton';
-
 export default function SidebarLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -219,13 +217,8 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
             </Link>
           </div>
           
-          {/* THE UPDATED HEADER RIGHT SIDE */}
+          {/* HEADER RIGHT SIDE: authentication states */}
           <div className="flex items-center gap-4 pointer-events-auto">
-            
-            {/* 1. Our Premium Upgrade Button */}
-            <UpgradeButton />
-
-            {/* 2. Authentication states */}
             {isSignedIn ? (
               <UserButton />
             ) : isGuest ? (

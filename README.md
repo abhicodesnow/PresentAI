@@ -1,6 +1,6 @@
 # PresentAI 
 
-PresentAI is a premium full-stack AI-powered presentation platform built using a modern monorepo architecture. It allows users to dynamically generate gorgeous presentation decks using localized, high-performance open-source models through Ollama, complete with secure authentication and a seamless premium payment tier.
+PresentAI is a premium full-stack AI-powered presentation platform built using a modern monorepo architecture. It allows users to dynamically generate gorgeous presentation decks using localized, high-performance open-source models through Ollama, complete with secure authentication.
 
 ---
 
@@ -17,8 +17,7 @@ PresentAI is organized as a high-performance monorepo managed with **pnpm worksp
 ### Backend (`@presentai/backend`)
 * **Runtime Environment:** Node.js with Express and TypeScript
 * **AI Orchestration:** Ollama SDK interfacing with the state-of-the-art **Llama 3.1 (8B)** model
-* **Payment Architecture:** Razorpay Node SDK with automated SHA-256 signature verification
-* **User Provisioning:** Clerk Node SDK (`@clerk/clerk-sdk-node`) to securely mutate public user metadata
+* **User Authentication:** Clerk Node SDK (`@clerk/clerk-sdk-node`) to verify session tokens
 
 ---
 
@@ -29,7 +28,6 @@ PresentAI is organized as a high-performance monorepo managed with **pnpm worksp
 * **Persistent User History:** Save and catalog generated decks into a structured user profile sidebar.
 * **Guest Mode:** Try the platform completely locally using client-side `localStorage` states before committing to an account.
 * **Instant Social Sharing:** Share presentations seamlessly with dynamically generated public access URLs.
-* **Premium Pro Pass:** A beautiful, animated UI gateway to unlock life-time platform capabilities via a secure Razorpay portal.
 
 ---
 
@@ -69,14 +67,12 @@ PresentAI uses the highly performant **Llama 3.1** model. Make sure your local e
 
 ##  Environment Configuration
 
-You will need to configure environment variables across both workspace packages to enable functional authentication and payment structures.
+You will need to configure environment variables across both workspace packages to enable functional authentication.
 
 ### Backend Setup (`apps/backend/.env`)
 Create an `.env` file inside the `apps/backend` or corresponding sub-package folder:
 ```env
 PORT=4000
-RAZORPAY_KEY_ID=rzp_test_your_public_key_here
-RAZORPAY_KEY_SECRET=your_secret_razorpay_key_here
 CLERK_SECRET_KEY=sk_test_your_clerk_secret_key_here
 ```
 
@@ -85,7 +81,6 @@ Create an `.env.local` file inside your Next.js application directory:
 ```env
 NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_your_clerk_public_key_here
 CLERK_SECRET_KEY=sk_test_your_clerk_secret_key_here
-NEXT_PUBLIC_RAZORPAY_KEY_ID=rzp_test_your_public_key_here
 ```
 
 ---
@@ -100,14 +95,3 @@ pnpm dev
 
 * **Frontend Client Instance:** Accessible at `http://localhost:3000`
 * **Secure Backend API Engine:** Running on `http://localhost:4000`
-
----
-
-##  Razorpay E-Commerce Architecture 
-
-PresentAI uses an optimized one-time transaction system to completely bypass India's stringent subscription KYC requirements during initial development and deployment cycles:
-
-1. **Frontend Request:** Click the premium **Upgrade Pro** button component (`UpgradeButton.tsx`). The app verifies your Clerk authorization state.
-2. **Backend Order Creation:** The client communicates safely to `POST /create-order` on Port 4000. Your backend queries the Razorpay Node SDK to securely generate a legal transaction wrapper (`order_id`) valued in Indian Paisa (`49900 paise = ₹499`).
-3. **Secure Checkout Rendering:** The client parses the JSON output and triggers the native, browser-injected Razorpay script window safely displaying an interactive test portal interface.
-4. **Cryptographic Signature Verification:** Upon success, transaction markers (`razorpay_signature`) travel back to `POST /verify-payment`. Your backend calculates a matching HMAC SHA-256 string using your private API secret. If verified, the system seamlessly triggers the Clerk management endpoint to write `{ isPro: true }` permanently into the active client profile metadata map.
