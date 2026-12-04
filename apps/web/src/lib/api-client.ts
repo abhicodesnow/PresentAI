@@ -1,4 +1,5 @@
 import axios, { isAxiosError } from 'axios';
+import { GUEST_TOKEN_HEADER, getGuestToken } from './guest';
 import type { Deck, DeckSummary } from './slides';
 
 const defaultApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
@@ -8,6 +9,14 @@ export const api = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
+});
+
+// A guest's decks belong to whoever holds the guest token, so send it along
+// (see lib/guest.ts). The API ignores it where it doesn't apply.
+api.interceptors.request.use((config) => {
+  const guestToken = getGuestToken();
+  if (guestToken) config.headers.set(GUEST_TOKEN_HEADER, guestToken);
+  return config;
 });
 
 
@@ -65,14 +74,8 @@ export const aiService = {
     }
   },
   deleteDeck: async (id: string, token: string | null) => {
-    try {
-      const headers = token ? { Authorization: `Bearer ${token}` } : {};
-      await api.delete(`/decks/${id}`, { headers });
-      return true;
-    } catch (error) {
-      console.error('Error deleting deck:', error);
-      throw error;
-    }
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    await api.delete(`/decks/${id}`, { headers });
   },
 };
 

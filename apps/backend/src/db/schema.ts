@@ -2,7 +2,11 @@ import { pgTable, uuid, text, timestamp, jsonb, integer } from 'drizzle-orm/pg-c
 
 export const decks = pgTable('decks', {
   id: uuid('id').primaryKey().defaultRandom(),
+  // Owner: the signed-in Clerk user, or for a guest's deck the SHA-256 of
+  // the guest's token (see src/http/guest.ts). Decks guests made before
+  // guest tokens existed have neither and belong to nobody.
   userId: text('user_id'),
+  guestTokenHash: text('guest_token_hash'),
   title: text('title').notNull(),
   theme: text('theme').notNull().default('default'),
   status: text('status').notNull().default('ready'),

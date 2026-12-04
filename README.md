@@ -10,7 +10,7 @@ It is a pnpm monorepo with a Next.js frontend (`apps/web`) and an Express API (`
 
 - **Decks from a topic.** The model writes 5 slides by default (the API accepts 3 to 15), choosing among five slide layouts. Its reply is validated and repaired before anything is saved, and unusable replies are retried.
 - **Present mode.** Full-screen slides with keyboard (← → Space Esc), swipe and click navigation. Slides keep their proportions on any screen, and crowded slides shrink their text to fit.
-- **Accounts or guest mode.** Signed-in users (Clerk) get a deck history in the sidebar and can delete their decks. Guests can generate decks too; the browser keeps their list.
+- **Accounts or guest mode.** Signed-in users (Clerk) get a deck history in the sidebar and can delete their decks. Guests can generate and delete decks too; the browser keeps their list.
 - **Sharing.** Every deck has a public link, with share buttons for X, LinkedIn, WhatsApp and email.
 - **Your choice of model.** Groq (Llama 3.3 70B, recommended), NVIDIA NIM, a local model through Ollama, or an offline mock provider for development.
 
@@ -195,7 +195,9 @@ The layouts are defined in `apps/backend/src/services/ai/layouts.ts`, which driv
 
 ## API
 
-All routes but `/health` are under `/api`. Requests and responses are JSON, and errors look like `{ "error": ... }`. Signed-in requests send the Clerk session token as `Authorization: Bearer <token>`.
+All routes but `/health` are under `/api`. Requests and responses are JSON, and errors look like `{ "error": ... }`. Signed-in requests send the Clerk session token as `Authorization: Bearer <token>`. Guests send their guest token as `X-Guest-Token` (see [Guest mode](#guest-mode-and-rate-limits)).
+
+A deck's owner is the signed-in user who created it or, for a guest's deck, whoever holds the guest token it was created with.
 
 | Route | Auth | Description |
 | --- | --- | --- |
@@ -203,16 +205,18 @@ All routes but `/health` are under `/api`. Requests and responses are JSON, and 
 | `GET /api/generate/:jobId/status` | none | `{ jobId, deckId, status, error, startedAt, completedAt }`, where `status` is `pending`, `running`, `completed` or `failed`. |
 | `GET /api/decks` | signed in | The user's decks. |
 | `GET /api/decks/:id` | none | A deck with its slides. Public, so share links work. |
-| `PATCH /api/decks/:id` | owner | Change `title` and/or `theme`. |
+| `PATCH /api/decks/:id` | owner | Change `title` and/or `theme`. Returns the deck without its slides. |
 | `DELETE /api/decks/:id` | owner | Delete a deck. |
 | `PATCH /api/slides/:slideId` | deck owner | Change `layoutId`, `slotData` and/or `position`. |
 | `GET /health` | none | Health check. |
 
-Status codes: `400` invalid input, `401` not signed in, `404` not found (also for someone else's deck), `413` request body too large, `429` rate limited, `500` server error.
+Status codes: `400` invalid input, `401` not signed in (and, where guests are allowed, no guest token), `404` not found (also for someone else's deck), `413` request body too large, `429` rate limited, `500` server error.
 
 ## Guest mode and rate limits
 
-Guests can generate decks without an account. A guest's decks belong to no account, so they cannot be edited or deleted through the API; the browser keeps the guest's list (removing a deck there only hides it).
+Guests can generate decks without an account. The first time a guest generates a deck, the web app creates a guest token, a random secret kept in the browser's localStorage with the guest's list of decks, and sends it with every API request. The API stores a SHA-256 hash of the token with each deck the guest creates, and whoever holds the token owns those decks: they can delete them (and edit them through the API). Clearing the browser's storage loses the token, and with it the guest's access to their decks.
+
+Decks created by guests before guest tokens existed have no owner: they can't be edited or deleted, and removing one from a guest's list only hides it.
 
 Generating decks is limited per hour: 5 per IP address for guests and 30 per signed-in user. Requests that fail do not count. All API traffic is limited to 1000 requests per IP address every 15 minutes. The counts are kept in memory: they reset when the API restarts, and each instance counts separately. Behind a proxy, set `TRUST_PROXY` so the limits apply to real client addresses.
 

@@ -2,13 +2,13 @@
 
 import { SignIn } from '@clerk/nextjs';
 import { useRouter } from 'next/navigation';
+import { startGuestMode } from '@/lib/guest';
 
 export default function SignInPage() {
   const router = useRouter();
 
   const handleGuestLogin = () => {
-    // Save a flag in the browser to remember they are a guest
-    localStorage.setItem('presentai_guest', 'true');
+    startGuestMode();
     router.push('/');
   };
 

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { ArrowRight, Sparkles } from 'lucide-react';
 import { aiService, describeGenerationError } from '../lib/api-client';
+import { addGuestDeck, ensureGuestToken, isGuestModeOn } from '../lib/guest';
 import { useAuth, useClerk } from '@clerk/nextjs';
 
 export default function Home() {
@@ -19,7 +20,7 @@ export default function Home() {
     e.preventDefault();
     if (!topic.trim() || isGenerating) return;
 
-    const isGuestMode = localStorage.getItem('presentai_guest') === 'true';
+    const isGuestMode = isGuestModeOn();
 
     if (!isSignedIn && !isGuestMode) {
       clerk.redirectToSignIn();
@@ -29,18 +30,18 @@ export default function Home() {
     setIsGenerating(true);
     
     try {
+      // The guest token makes the guest the owner of the new deck.
+      if (isGuestMode) ensureGuestToken();
       const token = await getToken();
       const response = await aiService.generateDeck(topic, 5, 'professional', token);
-      
+
       if (isGuestMode) {
-        const newDeck = { 
-          id: response.deckId, 
+        addGuestDeck({
+          id: response.deckId,
           jobId: response.jobId,
-          title: topic, 
-          createdAt: new Date().toISOString() 
-        };
-        const currentHistory = JSON.parse(localStorage.getItem('presentai_guest_history') || '[]');
-        localStorage.setItem('presentai_guest_history', JSON.stringify([newDeck, ...currentHistory]));
+          title: topic,
+          createdAt: new Date().toISOString(),
+        });
       }
 
       router.push(`/generate/${response.jobId}?deck=${response.deckId}`);

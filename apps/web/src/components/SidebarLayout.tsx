@@ -5,7 +5,9 @@ import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Menu, X, Clock, FileText, User, MoreVertical, Share2, Trash, ExternalLink, Check, Copy, Maximize, Sparkles} from 'lucide-react';
 import { useAuth, useClerk, UserButton } from '@clerk/nextjs';
+import { isAxiosError } from 'axios';
 import { aiService } from '../lib/api-client';
+import { clearGuestSession, getGuestDecks, isGuestModeOn, removeGuestDeck } from '../lib/guest';
 import type { DeckSummary } from '../lib/slides';
 
 import { 
@@ -38,7 +40,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
 
   useEffect(() => {
     const loadHistory = async () => {
-      const isGuestMode = localStorage.getItem('presentai_guest') === 'true';
+      const isGuestMode = isGuestModeOn();
       setIsGuest(isGuestMode);
 
       if (isSignedIn) {
@@ -46,8 +48,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
         const dbHistory = await aiService.getHistory(token);
         setHistory(dbHistory);
       } else if (isGuestMode) {
-        const guestHistory = JSON.parse(localStorage.getItem('presentai_guest_history') || '[]');
-        setHistory(guestHistory);
+        setHistory(getGuestDecks());
       }
     };
     
@@ -65,8 +66,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
   }, []);
 
   const handleExitGuestMode = () => {
-    localStorage.removeItem('presentai_guest');
-    localStorage.removeItem('presentai_guest_history');
+    clearGuestSession();
     setIsGuest(false);
     setHistory([]);
     clerk.redirectToSignIn();
@@ -96,10 +96,14 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
 
     try {
       if (isGuest) {
-        const currentHistory: HistoryItem[] = JSON.parse(localStorage.getItem('presentai_guest_history') || '[]');
-        const updated = currentHistory.filter((item) => item.id !== id);
-        localStorage.setItem('presentai_guest_history', JSON.stringify(updated));
-        setHistory(updated);
+        try {
+          await aiService.deleteDeck(id, null);
+        } catch (error) {
+          // Decks guests made before guest tokens existed belong to nobody,
+          // so the API can't delete them: they only leave this list.
+          if (!(isAxiosError(error) && error.response?.status === 404)) throw error;
+        }
+        setHistory(removeGuestDeck(id));
       } else {
         const token = await getToken();
         await aiService.deleteDeck(id, token);

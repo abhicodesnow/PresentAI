@@ -11,6 +11,7 @@ import {
 } from '../services/generation';
 import { asyncHandler } from '../http/async-handler';
 import { getUserId, optionalAuth } from '../http/auth';
+import { getGuestTokenHash } from '../http/guest';
 import { generateRateLimit } from '../http/rate-limit';
 import { rejectInvalidUuidParam } from '../http/validation';
 
@@ -44,13 +45,16 @@ generateRouter.post(
     if (tone !== undefined) options.tone = tone;
     if (theme !== undefined) options.theme = theme;
 
-    // Safely extract the user ID (it will be null for guests, which is exactly what we want)
+    // The deck belongs to the signed-in user or, for a guest, to whoever
+    // holds the guest token sent with the request (see http/guest.ts).
     const userId = getUserId(req);
+    const guestTokenHash = userId ? null : getGuestTokenHash(req);
 
     const [deck] = await db
       .insert(decks)
       .values({
-        userId, // <--- Links the presentation to the account
+        userId,
+        guestTokenHash,
         title: topic,
         theme: theme ?? 'default',
         status: 'generating',

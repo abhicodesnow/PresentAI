@@ -3,8 +3,9 @@ import { and, eq, asc, desc } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { decks, slides } from '../db/schema';
+import { ownedBy } from '../db/ownership';
 import { asyncHandler } from '../http/async-handler';
-import { getUserId, requireUser } from '../http/auth';
+import { getRequester, getUserId, requireUser, requireUserOrGuest } from '../http/auth';
 import { rejectInvalidUuidParam } from '../http/validation';
 
 export const decksRouter = Router();
@@ -71,12 +72,12 @@ decksRouter.get(
   }),
 );
 
-// Rename / re-theme a deck. Only its owner may edit it.
+// Rename / re-theme a deck. Only its owner may edit it: the signed-in user
+// who created it, or the guest holding its guest token.
 decksRouter.patch(
   '/:id',
-  requireUser,
+  requireUserOrGuest,
   asyncHandler(async (req, res) => {
-    const userId = getUserId(req)!;
     const { id } = req.params;
 
     const body = updateDeckSchema.safeParse(req.body);
@@ -95,8 +96,15 @@ decksRouter.patch(
     const [updated] = await db
       .update(decks)
       .set(updates)
-      .where(and(eq(decks.id, id), eq(decks.userId, userId)))
-      .returning();
+      .where(and(eq(decks.id, id), ownedBy(getRequester(req))))
+      .returning({
+        id: decks.id,
+        title: decks.title,
+        theme: decks.theme,
+        status: decks.status,
+        createdAt: decks.createdAt,
+        updatedAt: decks.updatedAt,
+      });
 
     if (!updated) {
       res.status(404).json({ error: 'Deck not found' });
@@ -107,23 +115,23 @@ decksRouter.patch(
   }),
 );
 
+// Delete a deck. Only its owner may (see PATCH above). Its slides and
+// generation jobs are deleted with it (ON DELETE CASCADE).
 decksRouter.delete(
   '/:id',
-  requireUser,
+  requireUserOrGuest,
   asyncHandler(async (req, res) => {
-    const userId = getUserId(req)!;
     const { id } = req.params;
 
-    const [deck] = await db.select().from(decks).where(eq(decks.id, id)).limit(1);
+    const [deleted] = await db
+      .delete(decks)
+      .where(and(eq(decks.id, id), ownedBy(getRequester(req))))
+      .returning({ id: decks.id });
 
-    if (!deck || deck.userId !== userId) {
-      res.status(404).json({ error: 'Deck not found or unauthorized' });
+    if (!deleted) {
+      res.status(404).json({ error: 'Deck not found' });
       return;
     }
-
-    await db.delete(slides).where(eq(slides.deckId, id));
-
-    await db.delete(decks).where(eq(decks.id, id));
 
     res.json({ success: true, message: 'Deck deleted successfully' });
   }),

@@ -3,8 +3,9 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { decks, slides } from '../db/schema';
+import { ownedBy } from '../db/ownership';
 import { asyncHandler } from '../http/async-handler';
-import { getUserId, requireUser } from '../http/auth';
+import { getRequester, requireUserOrGuest } from '../http/auth';
 import { rejectInvalidUuidParam } from '../http/validation';
 
 export const slidesRouter = Router();
@@ -30,12 +31,12 @@ const updateSlideSchema = z
     { message: 'Provide layoutId, slotData or position to update' },
   );
 
-// Edit a slide. Only the owner of the slide's deck may edit it.
+// Edit a slide. Only the owner of the slide's deck may edit it: the signed-in
+// user who created it, or the guest holding its guest token.
 slidesRouter.patch(
   '/:slideId',
-  requireUser,
+  requireUserOrGuest,
   asyncHandler(async (req, res) => {
-    const userId = getUserId(req)!;
     const { slideId } = req.params;
 
     const body = updateSlideSchema.safeParse(req.body);
@@ -52,7 +53,7 @@ slidesRouter.patch(
 
     // Only update when the slide belongs to one of the caller's decks; a slide
     // in someone else's deck looks exactly like a missing one.
-    const ownedDeckIds = db.select({ id: decks.id }).from(decks).where(eq(decks.userId, userId));
+    const ownedDeckIds = db.select({ id: decks.id }).from(decks).where(ownedBy(getRequester(req)));
 
     const [updated] = await db
       .update(slides)
