@@ -11,7 +11,7 @@ It is a pnpm monorepo with a Next.js frontend (`apps/web`) and an Express API (`
 - **Decks from a topic.** The model writes 5 slides by default (the API accepts 3 to 15), choosing among five slide layouts. Its reply is validated and repaired before anything is saved, and unusable replies are retried.
 - **Present mode.** Full-screen slides with keyboard (← → Space Esc), swipe and click navigation. Slides keep their proportions on any screen, and crowded slides shrink their text to fit.
 - **Accounts or guest mode.** Signed-in users (Clerk) get a deck history in the sidebar and can delete their decks. Guests can generate and delete decks too; the browser keeps their list, and signing in or signing up moves their decks into the account.
-- **Sharing.** Every deck has a public link, with share buttons for X, LinkedIn, WhatsApp and email.
+- **Private until shared.** A new deck is visible only to its owner. Turning on link sharing in the Share dialog lets anyone with the link view it, with share buttons for X, LinkedIn, WhatsApp and email.
 - **Your choice of model.** Groq (Llama 3.3 70B, recommended), NVIDIA NIM, a local model through Ollama, or an offline mock provider for development.
 
 ## Tech stack
@@ -199,19 +199,21 @@ All routes but `/health` are under `/api`. Requests and responses are JSON, and 
 
 A deck's owner is the signed-in user who created it or, for a guest's deck, whoever holds the guest token it was created with.
 
+New decks are private: only their owner can open them until the owner sets `shared` to `true`. Decks created before this setting existed are shared, so their links keep working.
+
 | Route | Auth | Description |
 | --- | --- | --- |
 | `POST /api/generate` | optional | Start generating a deck. Body: `topic` (3 to 500 characters), `slideCount` (3 to 15, default 5), `tone` (`professional`, `casual` or `bold`). Returns `202` with `{ deckId, jobId }`. Rate limited. |
 | `GET /api/generate/:jobId/status` | none | `{ jobId, deckId, status, error, startedAt, completedAt }`, where `status` is `pending`, `running`, `completed` or `failed`. |
 | `GET /api/decks` | signed in | The user's decks. |
 | `POST /api/decks/claim` | signed in, with `X-Guest-Token` | Move the decks created with the guest token into the user's account. Returns `{ claimed }`, the number of decks moved. |
-| `GET /api/decks/:id` | none | A deck with its slides. Public, so share links work. |
-| `PATCH /api/decks/:id` | owner | Change `title` and/or `theme`. Returns the deck without its slides. |
+| `GET /api/decks/:id` | optional | A deck with its slides, `shared` and `isOwner`. The owner can always read it; anyone else only when `shared` is true. |
+| `PATCH /api/decks/:id` | owner | Change `title`, `theme` and/or `shared` (whether anyone with the link can view the deck). Returns the deck without its slides. |
 | `DELETE /api/decks/:id` | owner | Delete a deck. |
 | `PATCH /api/slides/:slideId` | deck owner | Change `layoutId`, `slotData` and/or `position`. |
 | `GET /health` | none | Health check. |
 
-Status codes: `400` invalid input, `401` not signed in (and, where guests are allowed, no guest token), `404` not found (also for someone else's deck), `413` request body too large, `429` rate limited, `500` server error.
+Status codes: `400` invalid input, `401` not signed in (and, where guests are allowed, no guest token), `404` not found (also for someone else's deck that you may not see or change), `413` request body too large, `429` rate limited, `500` server error.
 
 ## Guest mode and rate limits
 

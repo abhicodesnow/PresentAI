@@ -5,8 +5,10 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { deckService, describeDeckLoadError } from '@/lib/api-client';
 import type { Deck } from '@/lib/slides';
+import { useApiToken } from '@/lib/use-api-token';
 import { SlideContent } from '@/components/SlideContent';
-import { Loader2, ArrowLeft, Eye, Play, AlertCircle, RefreshCw } from 'lucide-react';
+import { ShareDialog } from '@/components/ShareDialog';
+import { Loader2, ArrowLeft, Eye, Play, AlertCircle, RefreshCw, Share2 } from 'lucide-react';
 
 export default function PresentationView() {
   const params = useParams();
@@ -16,12 +18,16 @@ export default function PresentationView() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const { ready, getApiToken } = useApiToken();
 
   useEffect(() => {
-    if (!deckId) return;
+    // Wait for Clerk: a private deck can only be read with its owner's token.
+    if (!deckId || !ready) return;
     let cancelled = false;
 
-    deckService.getDeck(deckId)
+    getApiToken()
+      .then((token) => deckService.getDeck(deckId, token))
       .then((data) => {
         if (cancelled) return;
         setDeck(data);
@@ -38,7 +44,7 @@ export default function PresentationView() {
     return () => {
       cancelled = true;
     };
-  }, [deckId, reloadKey]);
+  }, [deckId, reloadKey, ready, getApiToken]);
 
   if (loading) {
     return (
@@ -127,11 +133,21 @@ export default function PresentationView() {
             </h1>
             <p className="text-foreground/40 font-medium">
               Generated AI Deck • {slideCount} {slideCount === 1 ? 'Slide' : 'Slides'}
+              {deck.isOwner && (deck.shared ? ' • Anyone with the link can view' : ' • Private')}
             </p>
           </div>
 
           {/* Action Buttons */}
           <div className="flex items-center gap-3 shrink-0 sm:pt-2">
+            {deck.isOwner && (
+              <button
+                onClick={() => setIsShareOpen(true)}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-foreground/5 hover:bg-foreground/10 text-foreground/80 hover:text-foreground transition-colors font-medium text-sm border border-foreground/5"
+              >
+                <Share2 className="w-4 h-4" />
+                Share
+              </button>
+            )}
             <Link
               href={`/preview/${deckId}`}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-foreground/5 hover:bg-foreground/10 text-foreground/80 hover:text-foreground transition-colors font-medium text-sm border border-foreground/5"
@@ -172,6 +188,15 @@ export default function PresentationView() {
         </div>
 
       </div>
+
+      {isShareOpen && (
+        <ShareDialog
+          key={deck.id}
+          deck={{ id: deck.id, title: deck.title }}
+          onClose={() => setIsShareOpen(false)}
+          onSharedChange={(shared) => setDeck((current) => current && { ...current, shared })}
+        />
+      )}
     </main>
   );
 }

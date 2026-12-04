@@ -3,20 +3,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Menu, X, Clock, FileText, User, MoreVertical, Share2, Trash, ExternalLink, Check, Copy, Maximize, Sparkles} from 'lucide-react';
+import { Menu, X, Clock, FileText, User, MoreVertical, Share2, Trash, ExternalLink, Maximize, Sparkles} from 'lucide-react';
 import { useAuth, useClerk, UserButton } from '@clerk/nextjs';
 import { isAxiosError } from 'axios';
 import { aiService } from '../lib/api-client';
 import { clearGuestSession, getGuestDecks, getGuestToken, isGuestModeOn, removeGuestDeck } from '../lib/guest';
 import type { DeckSummary } from '../lib/slides';
-
-import { 
-  XShareButton, XIcon,
-  LinkedinShareButton, LinkedinIcon,
-  WhatsappShareButton, WhatsappIcon,
-  EmailShareButton, EmailIcon
-} from 'react-share';
-
+import { ShareDialog } from './ShareDialog';
 
 /** A deck in the history list: from the API when signed in, from localStorage for guests. */
 type HistoryItem = Pick<DeckSummary, 'id' | 'title'>;
@@ -51,7 +44,6 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
   const sidebarListRef = useRef<HTMLDivElement>(null);
   
   const [shareModalDeck, setShareModalDeck] = useState<{id: string, title: string} | null>(null);
-  const [isCopied, setIsCopied] = useState(false);
 
   const { getToken, isSignedIn, isLoaded } = useAuth();
   const clerk = useClerk();
@@ -96,14 +88,6 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     setOpenMenuId(null);
   };
 
-  const copyToClipboard = async () => {
-    if (!shareModalDeck) return;
-    const url = `${window.location.origin}/deck/${shareModalDeck.id}`;
-    await navigator.clipboard.writeText(url);
-    setIsCopied(true);
-    setTimeout(() => setIsCopied(false), 2000);
-  };
-
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.preventDefault();
     if (!confirm('Are you sure you want to delete this presentation?')) {
@@ -140,8 +124,6 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
   if (pathname.startsWith('/sign-in') || pathname.startsWith('/sign-up') || pathname.startsWith('/preview')) {
     return <>{children}</>;
   }
-
-  const shareUrl = shareModalDeck ? `${typeof window !== 'undefined' ? window.location.origin : ''}/deck/${shareModalDeck.id}` : '';
 
   return (
     <div className="flex h-screen bg-background overflow-hidden selection:bg-foreground selection:text-background">
@@ -295,48 +277,8 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
         <div className="fixed inset-0 bg-background/50 backdrop-blur-sm z-40 transition-opacity md:hidden" onClick={() => setIsSidebarOpen(false)} />
       )}
 
-      {/* SHARE MODAL */}
       {shareModalDeck && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-background border border-foreground/10 rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between p-6 border-b border-foreground/5">
-              <div>
-                <h3 className="font-semibold text-lg tracking-tight">Share Presentation</h3>
-                <p className="text-sm text-foreground/50 truncate max-w-[250px]">{shareModalDeck.title}</p>
-              </div>
-              <button onClick={() => setShareModalDeck(null)} className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-foreground/5 text-foreground/50 hover:text-foreground transition-colors">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-8 space-y-8">
-              <div className="flex justify-center gap-6">
-                <XShareButton url={shareUrl} title={shareModalDeck.title} className="hover:scale-110 transition-transform">
-                  <XIcon size={48} round />
-                </XShareButton>
-                <LinkedinShareButton url={shareUrl} title={shareModalDeck.title} className="hover:scale-110 transition-transform">
-                  <LinkedinIcon size={48} round />
-                </LinkedinShareButton>
-                <WhatsappShareButton url={shareUrl} title={shareModalDeck.title} className="hover:scale-110 transition-transform">
-                  <WhatsappIcon size={48} round />
-                </WhatsappShareButton>
-                <EmailShareButton url={shareUrl} subject="Check out this presentation" body={`I created this presentation using PresentAI. Check it out here: `} className="hover:scale-110 transition-transform">
-                  <EmailIcon size={48} round />
-                </EmailShareButton>
-              </div>
-              <div className="space-y-2">
-                <label className="text-xs font-semibold text-foreground/50 uppercase tracking-wider">Or copy link</label>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 bg-foreground/5 border border-foreground/10 rounded-xl px-4 py-3 text-sm text-foreground/70 truncate">
-                    {shareUrl}
-                  </div>
-                  <button onClick={copyToClipboard} className="flex items-center justify-center w-12 h-12 bg-foreground text-background rounded-xl hover:scale-105 active:scale-95 transition-all">
-                    {isCopied ? <Check className="w-5 h-5 text-green-400" /> : <Copy className="w-5 h-5" />}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <ShareDialog key={shareModalDeck.id} deck={shareModalDeck} onClose={() => setShareModalDeck(null)} />
       )}
     </div>
   );

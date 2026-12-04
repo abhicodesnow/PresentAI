@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { deckService, describeDeckLoadError } from '@/lib/api-client';
 import type { Deck } from '@/lib/slides';
+import { useApiToken } from '@/lib/use-api-token';
 import { StageSlide } from '@/components/SlideContent';
 import { Loader2, ChevronLeft, ChevronRight, X, Maximize2, Minimize2, Sparkles, AlertCircle } from 'lucide-react';
 
@@ -30,12 +31,15 @@ export default function PresentationCarousel() {
 
   const slides = presentableSlides(deck);
   const lastSlide = slides.length - 1;
+  const { ready, getApiToken } = useApiToken();
 
   useEffect(() => {
-    if (!deckId) return;
+    // Wait for Clerk: a private deck can only be read with its owner's token.
+    if (!deckId || !ready) return;
     let cancelled = false;
 
-    deckService.getDeck(deckId)
+    getApiToken()
+      .then((token) => deckService.getDeck(deckId, token))
       .then((data) => {
         if (cancelled) return;
         setDeck(data);
@@ -54,7 +58,7 @@ export default function PresentationCarousel() {
     return () => {
       cancelled = true;
     };
-  }, [deckId, searchParams]);
+  }, [deckId, searchParams, ready, getApiToken]);
 
   useEffect(() => {
     const onFullscreenChange = () => {

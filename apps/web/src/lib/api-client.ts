@@ -1,6 +1,6 @@
 import axios, { isAxiosError } from 'axios';
 import { GUEST_TOKEN_HEADER, getGuestToken } from './guest';
-import type { Deck, DeckSummary } from './slides';
+import type { Deck, DeckChanges, DeckFields, DeckSummary } from './slides';
 
 const defaultApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
@@ -10,6 +10,11 @@ export const api = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+/** Headers for a signed-in request; none for guests and signed-out visitors. */
+function authHeaders(token: string | null | undefined) {
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 // A guest's decks belong to whoever holds the guest token, so send it along
 // (see lib/guest.ts). The API ignores it where it doesn't apply.
@@ -39,15 +44,14 @@ export function describeGenerationError(error: unknown): string {
 /** User-facing message for a deck that failed to load. */
 export function describeDeckLoadError(error: unknown): string {
   if (isAxiosError(error) && error.response?.status === 404) {
-    return 'This presentation could not be found.';
+    return "This presentation doesn't exist, or its owner hasn't shared it.";
   }
   return 'Could not load this presentation. Check your connection and try again.';
 }
 
 export const aiService = {
   generateDeck: async (topic: string, slideCount: number = 5, tone: string = 'professional', token?: string | null) => {
-    const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    const { data } = await api.post('/generate', { topic, slideCount, tone }, { headers });
+    const { data } = await api.post('/generate', { topic, slideCount, tone }, { headers: authHeaders(token) });
     return data;
   },
   checkStatus: async (jobId: string) => {
@@ -56,38 +60,32 @@ export const aiService = {
   },
   getHistory: async (token: string | null): Promise<DeckSummary[]> => {
     try {
-      const headers = token ? { Authorization: `Bearer ${token}` } : {};
-      const { data } = await api.get<{ decks?: DeckSummary[] }>('/decks', { headers });
+      const { data } = await api.get<{ decks?: DeckSummary[] }>('/decks', { headers: authHeaders(token) });
       return data.decks || [];
     } catch (error) {
       console.error('Error fetching history:', error);
       return [];
     }
   },
-  getDeck: async (id: string): Promise<Deck> => {
-    try {
-      const { data } = await api.get<Deck>(`/decks/${id}`);
-      return data;
-    } catch (error) {
-      console.error('Error fetching deck:', error);
-      throw error;
-    }
-  },
   /** Moves the decks made with this browser's guest token into the signed-in account. */
   claimGuestDecks: async (token: string | null): Promise<number> => {
-    const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    const { data } = await api.post<{ claimed: number }>('/decks/claim', undefined, { headers });
+    const { data } = await api.post<{ claimed: number }>('/decks/claim', undefined, { headers: authHeaders(token) });
     return data.claimed;
   },
   deleteDeck: async (id: string, token: string | null) => {
-    const headers = token ? { Authorization: `Bearer ${token}` } : {};
-    await api.delete(`/decks/${id}`, { headers });
+    await api.delete(`/decks/${id}`, { headers: authHeaders(token) });
   },
 };
 
 export const deckService = {
-  getDeck: async (deckId: string): Promise<Deck> => {
-    const { data } = await api.get<Deck>(`/decks/${deckId}`);
+  /** A deck its owner can always read, and anyone else once it is shared. */
+  getDeck: async (deckId: string, token: string | null): Promise<Deck> => {
+    const { data } = await api.get<Deck>(`/decks/${deckId}`, { headers: authHeaders(token) });
     return data;
-  }
+  },
+  /** Changes a deck's settings. Only its owner may. */
+  updateDeck: async (deckId: string, changes: DeckChanges, token: string | null): Promise<DeckFields> => {
+    const { data } = await api.patch<DeckFields>(`/decks/${deckId}`, changes, { headers: authHeaders(token) });
+    return data;
+  },
 };

@@ -18,3 +18,8 @@ export function ownedBy({ userId, guestTokenHash }: Requester): SQL {
   if (guestTokenHash) conditions.push(eq(decks.guestTokenHash, guestTokenHash));
   return or(...conditions) ?? sql`false`;
 }
+
+/** SQL condition matching the decks `requester` may view: their own, and shared ones. */
+export function viewableBy(requester: Requester): SQL {
+  return or(eq(decks.shared, true), ownedBy(requester))!;
+}

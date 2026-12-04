@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, jsonb, integer } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, text, timestamp, jsonb, integer, boolean } from 'drizzle-orm/pg-core';
 
 export const decks = pgTable('decks', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -7,6 +7,11 @@ export const decks = pgTable('decks', {
   // guest tokens existed have neither and belong to nobody.
   userId: text('user_id'),
   guestTokenHash: text('guest_token_hash'),
+  // Whether anyone with the link can view the deck; its owner always can.
+  // Decks the app creates start private ($defaultFn). The database default
+  // is true only so that decks from before this setting, which were all
+  // public by link, keep working links when `db:push` adds the column.
+  shared: boolean('shared').notNull().default(true).$defaultFn(() => false),
   title: text('title').notNull(),
   theme: text('theme').notNull().default('default'),
   status: text('status').notNull().default('ready'),

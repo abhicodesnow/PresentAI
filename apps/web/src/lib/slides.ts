@@ -24,8 +24,18 @@ export interface Deck {
   title: string;
   theme: string;
   status: DeckStatus;
+  /** Whether anyone with the link can view the deck. */
+  shared: boolean;
+  /** Whether the visitor owns the deck, and so may change it. */
+  isOwner: boolean;
   slides: Slide[];
 }
+
+/** What the API returns after a deck is changed. */
+export type DeckFields = Omit<Deck, 'slides' | 'isOwner'>;
+
+/** Deck settings the owner can change. */
+export type DeckChanges = Partial<Pick<Deck, 'title' | 'theme' | 'shared'>>;
 
 /** A deck as listed in the history sidebar. */
 export interface DeckSummary {
