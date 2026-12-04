@@ -1,22 +1,28 @@
-import { Router } from 'express';
-import { eq, asc, and, desc } from 'drizzle-orm';
+import { Router, type Request, type Response } from 'express';
+import { eq, asc, desc } from 'drizzle-orm';
 import { z } from 'zod';
+import { ClerkExpressWithAuth, type WithAuthProp } from '@clerk/clerk-sdk-node';
 import { db } from '../db';
 import { decks, slides } from '../db/schema';
-import { ClerkExpressWithAuth } from '@clerk/clerk-sdk-node';
-
+import { asyncHandler } from '../http/async-handler';
+import { rejectInvalidUuidParam } from '../http/validation';
 
 export const decksRouter = Router();
 
+decksRouter.param('id', rejectInvalidUuidParam('Deck not found'));
+
 // Fetch the signed-in user's deck history
-decksRouter.get('/', ClerkExpressWithAuth(), async (req: any, res: any) => {
-  const userId = req.auth?.userId;
+decksRouter.get(
+  '/',
+  ClerkExpressWithAuth(),
+  asyncHandler(async (req: WithAuthProp<Request>, res: Response) => {
+    const userId = req.auth?.userId;
 
-  if (!userId) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
 
-  try {
     const userDecks = await db
       .select({
         id: decks.id,
@@ -26,22 +32,20 @@ decksRouter.get('/', ClerkExpressWithAuth(), async (req: any, res: any) => {
       })
       .from(decks)
       .where(eq(decks.userId, userId))
-      .orderBy(desc(decks.createdAt)); 
+      .orderBy(desc(decks.createdAt));
 
     res.json({ decks: userDecks });
-  } catch (error) {
-    console.error("Failed to fetch history:", error);
-    res.status(500).json({ error: 'Failed to fetch decks' });
-  }
-});
+  }),
+);
 
-// --- EXISTING ROUTE: Get single deck ---
-decksRouter.get('/:id', async (req, res) => {
-  const { id } = req.params;
+// Get a single deck with its slides (public, so share links work)
+decksRouter.get(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
 
-  try {
     const [deck] = await db.select().from(decks).where(eq(decks.id, id)).limit(1);
-    
+
     if (!deck) {
       res.status(404).json({ error: 'Deck not found' });
       return;
@@ -60,56 +64,59 @@ decksRouter.get('/:id', async (req, res) => {
       status: deck.status,
       slides: deckSlides,
     });
-  } catch (error) {
-    console.error('Error fetching single deck:', error);
-    res.status(500).json({ error: 'Internal server error while fetching deck' });
-  }
-});
+  }),
+);
 
-decksRouter.patch('/:id', async (req, res) => {
-  const { id } = req.params;
-  
-  const body = z
-    .object({ title: z.string().optional(), theme: z.string().optional() })
-    .safeParse(req.body);
+decksRouter.patch(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const { id } = req.params;
 
-  if (!body.success) {
-   
-    res.status(400).json({ error: body.error.flatten() });
-    return;
-  }
+    const body = z
+      .object({ title: z.string().optional(), theme: z.string().optional() })
+      .safeParse(req.body);
 
-  const updates: { updatedAt: Date; title?: string; theme?: string } = { updatedAt: new Date() };
-  if (body.data.title !== undefined) updates.title = body.data.title;
-  if (body.data.theme !== undefined) updates.theme = body.data.theme;
+    if (!body.success) {
+      res.status(400).json({ error: body.error.flatten() });
+      return;
+    }
 
-  const [updated] = await db
-    .update(decks)
-    .set(updates)
-    .where(eq(decks.id, id))
-    .returning();
+    const updates: { updatedAt: Date; title?: string; theme?: string } = { updatedAt: new Date() };
+    if (body.data.title !== undefined) updates.title = body.data.title;
+    if (body.data.theme !== undefined) updates.theme = body.data.theme;
 
-  if (!updated) {
-    res.status(404).json({ error: 'Deck not found' });
-    return;
-  }
+    const [updated] = await db
+      .update(decks)
+      .set(updates)
+      .where(eq(decks.id, id))
+      .returning();
 
-  res.json(updated);
-});
+    if (!updated) {
+      res.status(404).json({ error: 'Deck not found' });
+      return;
+    }
 
-decksRouter.delete('/:id', ClerkExpressWithAuth(), async (req: any, res: any) => {
-  const userId = req.auth?.userId;
-  const { id } = req.params;
+    res.json(updated);
+  }),
+);
 
-  if (!userId) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
+decksRouter.delete(
+  '/:id',
+  ClerkExpressWithAuth(),
+  asyncHandler(async (req: WithAuthProp<Request>, res: Response) => {
+    const userId = req.auth?.userId;
+    const { id } = req.params;
 
-  try {
+    if (!userId) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+
     const [deck] = await db.select().from(decks).where(eq(decks.id, id)).limit(1);
-    
+
     if (!deck || deck.userId !== userId) {
-      return res.status(404).json({ error: 'Deck not found or unauthorized' });
+      res.status(404).json({ error: 'Deck not found or unauthorized' });
+      return;
     }
 
     await db.delete(slides).where(eq(slides.deckId, id));
@@ -117,8 +124,5 @@ decksRouter.delete('/:id', ClerkExpressWithAuth(), async (req: any, res: any) =>
     await db.delete(decks).where(eq(decks.id, id));
 
     res.json({ success: true, message: 'Deck deleted successfully' });
-  } catch (error) {
-    console.error('Error deleting deck:', error);
-    res.status(500).json({ error: 'Internal server error while deleting deck' });
-  }
-});
+  }),
+);

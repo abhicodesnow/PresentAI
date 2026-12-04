@@ -1,10 +1,12 @@
-import { Router, type IRouter } from 'express';
+import { Router, type IRouter, type Request, type Response } from 'express';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../db';
 import { decks, generationJobs } from '../db/schema';
-import { ClerkExpressWithAuth } from '@clerk/clerk-sdk-node';
-import { runGenerationPipeline } from '../services/generation'; 
+import { ClerkExpressWithAuth, type WithAuthProp } from '@clerk/clerk-sdk-node';
+import { runGenerationPipeline } from '../services/generation';
+import { asyncHandler } from '../http/async-handler';
+import { rejectInvalidUuidParam } from '../http/validation';
 
 interface GenerationOptions {
   slideCount?: number;
@@ -15,6 +17,8 @@ interface GenerationOptions {
 
 export const generateRouter: IRouter = Router();
 
+generateRouter.param('jobId', rejectInvalidUuidParam('Job not found'));
+
 const generateSchema = z.object({
   topic: z.string().min(3).max(500),
   slideCount: z.number().int().min(3).max(15).optional(),
@@ -24,13 +28,14 @@ const generateSchema = z.object({
 
 
 generateRouter.post(
-  '/', 
-  ClerkExpressWithAuth(), 
-  async (req: any, res: any) => {
+  '/',
+  ClerkExpressWithAuth(),
+  asyncHandler(async (req: WithAuthProp<Request>, res: Response) => {
     const parsed = generateSchema.safeParse(req.body);
-    
+
     if (!parsed.success) {
-      return res.status(400).json({ error: parsed.error.flatten() });
+      res.status(400).json({ error: parsed.error.flatten() });
+      return;
     }
 
     const { topic, slideCount, tone, theme } = parsed.data;
@@ -42,53 +47,51 @@ generateRouter.post(
     // Safely extract the user ID (it will be null for guests, which is exactly what we want)
     const userId = req.auth?.userId || null;
 
-    try {
-      const [deck] = await db
-        .insert(decks)
-        .values({
-          userId, // <--- Links the presentation to the account
-          title: topic,
-          theme: theme ?? 'default',
-          status: 'generating',
-        })
-        .returning();
+    const [deck] = await db
+      .insert(decks)
+      .values({
+        userId, // <--- Links the presentation to the account
+        title: topic,
+        theme: theme ?? 'default',
+        status: 'generating',
+      })
+      .returning();
 
-      if (!deck) {
-        return res.status(500).json({ error: 'Failed to create deck' });
-      }
-
-      const [job] = await db
-        .insert(generationJobs)
-        .values({
-          deckId: deck.id,
-          prompt: topic,
-          options,
-          status: 'pending',
-        })
-        .returning();
-
-      if (!job) {
-        return res.status(500).json({ error: 'Failed to create generation job' });
-      }
-
-      runGenerationPipeline(job.id, deck.id, topic, options).catch(console.error);
-
-      res.status(202).json({
-        deckId: deck.id,
-        jobId: job.id,
-        wsUrl: `/ws/generate/${job.id}`,
-      });
-    } catch (error) {
-      console.error("Database error:", error);
-      res.status(500).json({ error: "Internal server error" });
+    if (!deck) {
+      res.status(500).json({ error: 'Failed to create deck' });
+      return;
     }
-  }
+
+    const [job] = await db
+      .insert(generationJobs)
+      .values({
+        deckId: deck.id,
+        prompt: topic,
+        options,
+        status: 'pending',
+      })
+      .returning();
+
+    if (!job) {
+      res.status(500).json({ error: 'Failed to create generation job' });
+      return;
+    }
+
+    runGenerationPipeline(job.id, deck.id, topic, options).catch(console.error);
+
+    res.status(202).json({
+      deckId: deck.id,
+      jobId: job.id,
+      wsUrl: `/ws/generate/${job.id}`,
+    });
+  }),
 );
 
-generateRouter.get('/:jobId/status', async (req: any, res: any) => {
-  const { jobId } = req.params;
-  
-  try {
+generateRouter.get(
+  '/:jobId/status',
+  asyncHandler(async (req, res) => {
+    const { jobId } = req.params;
+
     const [job] = await db
       .select()
       .from(generationJobs)
@@ -96,7 +99,8 @@ generateRouter.get('/:jobId/status', async (req: any, res: any) => {
       .limit(1);
 
     if (!job) {
-      return res.status(404).json({ error: 'Job not found' });
+      res.status(404).json({ error: 'Job not found' });
+      return;
     }
 
     res.json({
@@ -107,7 +111,5 @@ generateRouter.get('/:jobId/status', async (req: any, res: any) => {
       startedAt: job.startedAt,
       completedAt: job.completedAt,
     });
-  } catch (error) {
-    res.status(500).json({ error: "Internal server error" });
-  }
-});
+  }),
+);

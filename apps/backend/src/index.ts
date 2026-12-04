@@ -5,6 +5,7 @@ import dotenv from 'dotenv';
 import { decksRouter } from './routes/decks';
 import { slidesRouter } from './routes/slides';
 import { generateRouter } from './routes/generate';
+import { errorHandler, notFoundHandler } from './http/errors';
 
 dotenv.config();
 
@@ -28,6 +29,15 @@ app.use('/api/slides', slidesRouter);
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'PresentAI Backend API' });
+});
+
+app.use(notFoundHandler);
+app.use(errorHandler);
+
+// Route errors are handled above. This only catches stray promise rejections
+// outside a request (they used to crash the whole process), so log them.
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection:', reason);
 });
 
 app.listen(PORT, () => {
