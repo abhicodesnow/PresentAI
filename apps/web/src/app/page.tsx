@@ -56,23 +56,12 @@ export default function Home() {
   };
 
   return (
-    // Replaced min-h-full with min-h-[100dvh] for perfect mobile viewport sizing
-    // Removed the CSS background image classes from here
-    <div className="relative flex flex-col items-center justify-center min-h-[100dvh] w-full p-6 sm:p-12 md:p-24 overflow-hidden">
-      
-      {/* 1. Next.js Optimized Responsive Background */}
-      <Image
-        src="/bg.png"
-        alt="Background"
-        fill
-        priority
-        className="object-cover object-center z-0"
-      />
-      
-      {/* 2. Subtle dark overlay to blend the image into the app */}
-      <div className="absolute inset-0 bg-background/80 z-[1]" />
+    // Always dark, whatever the system theme: the background is black and gold.
+    <div className="relative flex flex-col items-center justify-center min-h-[100dvh] w-full p-6 sm:p-12 md:p-24 overflow-hidden text-foreground [--background:#0a0a0a] [--foreground:#ededed]">
+      {/* Kintsugi: cracks in black lacquer, filled with gold. Decorative. */}
+      <Image src="/kintsugi.webp" alt="" fill priority sizes="max(100vw, 160vh)" className="object-cover object-[62%_50%] lg:object-right" />
 
-      {/* 3. The Main Content Container */}
+      {/* The Main Content Container */}
       <div className="relative z-10 w-full max-w-3xl space-y-12 pb-20">
         
         <h1 className="text-5xl sm:text-6xl md:text-8xl font-semibold tracking-tighter leading-[0.9] text-balance">
