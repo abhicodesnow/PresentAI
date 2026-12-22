@@ -12,7 +12,7 @@ It is a pnpm monorepo with a Next.js frontend (`apps/web`) and an Express API (`
 - **Present mode.** Full-screen slides with keyboard (← → Space Esc), swipe and click navigation. Slides keep their proportions on any screen, and crowded slides shrink their text to fit.
 - **Accounts or guest mode.** Signed-in users (Clerk) get a deck history in the sidebar and can delete their decks. Guests can generate and delete decks too; the browser keeps their list, and signing in or signing up moves their decks into the account.
 - **Private until shared.** A new deck is visible only to its owner. Turning on link sharing in the Share dialog lets anyone with the link view it, with share buttons for X, LinkedIn, WhatsApp and email.
-- **Your choice of model.** Groq (Llama 3.3 70B, recommended), NVIDIA NIM, a local model through Ollama, or an offline mock provider for development.
+- **Your choice of model.** Groq (GPT-OSS 120B, recommended), NVIDIA NIM, a local model through Ollama, or an offline mock provider for development.
 
 ## Tech stack
 
@@ -125,7 +125,7 @@ The API checks its configuration when it starts. If a Clerk key is missing, `AI_
 | `CLERK_PUBLISHABLE_KEY` | required | Clerk publishable key, the same value as the web app's `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`. The Clerk middleware needs it on every request, guests' included. |
 | `AI_PROVIDER` | `mock` outside production | `groq`, `nvidia`, `ollama` or `mock`. Required when `NODE_ENV=production`. |
 | `GROQ_API_KEY` | | Required with `AI_PROVIDER=groq`. |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Groq model. |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq model. |
 | `NVIDIA_API_KEY` | | Required with `AI_PROVIDER=nvidia`. |
 | `NVIDIA_TEXT_MODEL` | `meta/llama-3.1-70b-instruct` | NVIDIA NIM model. |
 | `OLLAMA_BASE_URL` | `http://localhost:11434/v1` | Ollama's OpenAI-compatible endpoint. |

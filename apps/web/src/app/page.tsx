@@ -104,7 +104,7 @@ export default function Home() {
           {/* Powered By Text */}
           <div className="flex items-center gap-2 text-foreground/30 text-xs font-semibold tracking-widest uppercase pl-1">
             <Sparkles className="w-3 h-3" />
-            Powered by Llama 3.1 & Next.js
+            Powered by GPT-OSS & Next.js
           </div>
         </div>
 

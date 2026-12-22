@@ -3,7 +3,7 @@ import { aiConfig } from "../../config";
 import type { AIProvider, CompletionOptions } from "./types";
 import type { DeckPrompt } from "./prompt";
 
-const GROQ_MODEL = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+const GROQ_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 
 export class GroqProvider implements AIProvider {
   private groq: Groq;
